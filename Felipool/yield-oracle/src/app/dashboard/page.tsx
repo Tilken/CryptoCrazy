@@ -7,6 +7,7 @@ import { OraclePanel } from "@/components/oracle/OraclePanel";
 import { usePoolData } from "@/hooks/usePoolData";
 import { MarketOverview } from "@/components/oracle/MarketOverview";
 import { PAIRS } from "@/utils/constants";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 
 function DashboardContent() {
   const { result, isComputing, error, compute } = usePoolData();
@@ -14,7 +15,7 @@ function DashboardContent() {
   const selectedPair = PAIRS[pairIndex];
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-8">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
       <div className="mb-8">
         <h1 className="text-2xl font-bold">Dashboard</h1>
         <p className="text-muted-foreground text-sm mt-1">
@@ -49,7 +50,9 @@ function DashboardContent() {
 export default function DashboardPage() {
   return (
     <WalletGuard>
-      <DashboardContent />
+      <ErrorBoundary fallbackMessage="Dashboard encountered an error.">
+        <DashboardContent />
+      </ErrorBoundary>
     </WalletGuard>
   );
 }

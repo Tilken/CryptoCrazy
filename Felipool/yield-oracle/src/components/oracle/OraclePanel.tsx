@@ -10,6 +10,8 @@ import {
 import { formatUSD } from "@/utils/format";
 import type { OracleResult } from "@/services/api";
 import { usePoolInfo } from "@/hooks/usePoolInfo";
+import { PoolComparison } from "@/components/oracle/PoolComparison";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface PairInfo {
   token0: { address: `0x${string}`; decimals: number };
@@ -215,8 +217,23 @@ export function OraclePanel({
             Running 10,000 Monte Carlo simulations...
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <div className="flex flex-col items-center justify-center h-48 gap-3">
+        <CardContent className="space-y-3">
+          {/* Skeleton stat cards */}
+          <div className="grid grid-cols-2 gap-3">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="rounded-lg border border-border/50 bg-background/50 p-4 space-y-2">
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-7 w-16" />
+                <Skeleton className="h-3 w-24" />
+              </div>
+            ))}
+          </div>
+          {/* Skeleton range bar */}
+          <div className="rounded-lg border border-border/50 bg-background/50 p-4 space-y-2">
+            <Skeleton className="h-3 w-32" />
+            <Skeleton className="h-3 w-full" />
+          </div>
+          <div className="flex items-center justify-center gap-2 pt-2">
             <div className="flex gap-1">
               {[0, 1, 2].map((i) => (
                 <div
@@ -405,6 +422,17 @@ export function OraclePanel({
               </span>
             </div>
           </div>
+        )}
+
+        {/* Multi-Pool Comparison */}
+        {pair && (
+          <PoolComparison
+            token0Address={pair.token0.address}
+            token1Address={pair.token1.address}
+            token0Decimals={pair.token0.decimals}
+            token1Decimals={pair.token1.decimals}
+            recommendedBps={result.recommended_fee_tier.fee_bps}
+          />
         )}
 
         {/* Simulation Metadata */}

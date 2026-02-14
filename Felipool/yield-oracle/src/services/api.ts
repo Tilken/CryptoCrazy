@@ -59,6 +59,48 @@ export async function fetchLivePrices(): Promise<LivePrices> {
   return res.json();
 }
 
+export interface PoolSubgraphInfo {
+  found: boolean;
+  pool_address: string | null;
+  tvl_usd: number;
+  volume_usd: number;
+  fee_apr: number;
+  tx_count: number;
+  token0_price?: number;
+  token1_price?: number;
+}
+
+export interface PoolDayData {
+  date: number;
+  volume_usd: number;
+  tvl_usd: number;
+  fees_usd: number;
+}
+
+export async function fetchPoolInfo(
+  token0: string,
+  token1: string,
+  fee: number
+): Promise<PoolSubgraphInfo> {
+  const params = new URLSearchParams({ token0, token1, fee: String(fee) });
+  const res = await fetch(`${API_BASE_URL}/api/pools/info?${params}`);
+  if (!res.ok) throw new Error("Failed to fetch pool info");
+  return res.json();
+}
+
+export async function fetchPoolDayData(
+  poolAddress: string,
+  days = 7
+): Promise<{ days: PoolDayData[] }> {
+  const params = new URLSearchParams({
+    pool_address: poolAddress,
+    days: String(days),
+  });
+  const res = await fetch(`${API_BASE_URL}/api/pools/day-data?${params}`);
+  if (!res.ok) throw new Error("Failed to fetch pool day data");
+  return res.json();
+}
+
 export async function computeOracle(
   request: OracleRequest
 ): Promise<OracleResult> {
