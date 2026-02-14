@@ -9,6 +9,7 @@ interface PoolConfig {
   riskAppetite: number;
   customLowerPrice?: number;
   customUpperPrice?: number;
+  feeTierOverride?: number;
 }
 
 export type { OracleResult };
@@ -29,6 +30,7 @@ export function usePoolData() {
         risk_appetite: config.riskAppetite,
         custom_lower_price: config.customLowerPrice,
         custom_upper_price: config.customUpperPrice,
+        fee_tier_override: config.feeTierOverride,
       });
       setResult(data);
     } catch (err) {

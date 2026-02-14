@@ -1,0 +1,10 @@
+{
+  "BTCUSDT_1h_180d": {
+    "symbol": "BTCUSDT",
+    "interval": "1h",
+    "days": 180,
+    "n_points": 4320,
+    "cached_at": "2026-02-10T13:33:11.062611",
+    "file": "BTCUSDT_1h_180d.npz"
+  }
+}

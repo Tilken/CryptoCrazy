@@ -1,0 +1,26 @@
+# Dependências para Whale Tracker e UniswapX Filler
+
+# HTTP e WebSocket
+aiohttp>=3.9.0
+websockets>=12.0
+
+# Blockchain - Ethereum (UniswapX Filler)
+web3>=6.11.0
+
+# Blockchain - Solana (Whale Tracker)
+# solders>=0.18.0  # Descomente se necessário
+# anchorpy>=0.18.0  # Descomente se necessário
+
+# Banco de dados
+# SQLite já vem com Python, mas se quiser PostgreSQL:
+# psycopg2-binary>=2.9.9
+
+# Análise de dados
+# networkx>=3.2  # Para detecção de wash trading
+# pandas>=2.1.0  # Para análise de dados
+
+# Utilitários
+python-dotenv>=1.0.0  # Para carregar variáveis de ambiente
+
+# Logging e monitoramento
+colorlog>=6.8.0  # Logs coloridos (opcional)

@@ -6,6 +6,7 @@ from pathlib import Path
 # Add backend root to path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
+import asyncio
 import numpy as np
 from fastapi import APIRouter, HTTPException
 
@@ -25,8 +26,20 @@ from utils.price_fetcher import (
     get_historical_volatility,
     get_historical_prices,
 )
+from routes.pools import get_pool_tvl
 
 router = APIRouter()
+
+# Arbitrum One token addresses (for subgraph queries)
+TOKEN_ADDRESSES = {
+    "WETH": "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1",
+    "USDC": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+    "USDT": "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9",
+    "LINK": "0xf97f4df75117a78c1A5a0DBb814Af92458539FB4",
+    "ARB": "0x912CE59144191C1204E64559FE8253a0e49E6548",
+    "WBTC": "0x2f2a2543B76A4166549F7aaB2e75Bef0aefC5B0f",
+    "wstETH": "0x5979D7b546E38E414F7E9822514be443A4800529",
+}
 
 PAIRS = [
     {"token0": "WETH", "token1": "USDC", "label": "WETH / USDC", "d0": 18, "d1": 6},
@@ -37,11 +50,12 @@ PAIRS = [
     {"token0": "WETH", "token1": "USDT", "label": "WETH / USDT", "d0": 18, "d1": 6},
 ]
 
+# fee_bps maps to Uniswap V3 Solidity fee values: 1→100, 5→500, 30→3000, 100→10000
 FEE_TIERS = [
-    {"fee_bps": 1, "fee_percent": "0.01%"},
-    {"fee_bps": 5, "fee_percent": "0.05%"},
-    {"fee_bps": 30, "fee_percent": "0.3%"},
-    {"fee_bps": 100, "fee_percent": "1%"},
+    {"fee_bps": 1, "fee_percent": "0.01%", "fee_solidity": 100},
+    {"fee_bps": 5, "fee_percent": "0.05%", "fee_solidity": 500},
+    {"fee_bps": 30, "fee_percent": "0.3%", "fee_solidity": 3000},
+    {"fee_bps": 100, "fee_percent": "1%", "fee_solidity": 10000},
 ]
 
 
@@ -77,7 +91,7 @@ async def compute_oracle(request: OracleRequest):
         hist_prices = await get_historical_prices(t0, days=60)
         hurst = calculate_hurst_exponent(np.array(hist_prices))
 
-        # 3. Range: use custom if provided, otherwise auto-calculate
+        # 3. Range: use custom if provided, otherwise auto-calculate (asymmetric)
         if request.custom_lower_price is not None and request.custom_upper_price is not None:
             # User-defined range
             lower_price = request.custom_lower_price
@@ -94,8 +108,29 @@ async def compute_oracle(request: OracleRequest):
             vol_adj = 0.5 + volatility  # higher vol -> wider
             hurst_adj = 1.0 if hurst < 0.5 else 1.3  # trending -> wider
             range_pct = min(base_range * vol_adj * hurst_adj, 2.0)
-            lower_price = current_price * (1 - range_pct / 2)
-            upper_price = current_price * (1 + range_pct / 2)
+
+            # Asymmetric range based on market regime
+            # Determine recent price trend from historical data
+            trend_return = (hist_prices[-1] / hist_prices[0]) - 1 if len(hist_prices) > 1 else 0
+
+            if hurst < 0.45:
+                # Mean-reverting: symmetric range
+                down_frac, up_frac = 0.5, 0.5
+            elif hurst > 0.55:
+                # Trending: skew towards trend direction
+                if trend_return > 0:
+                    down_frac, up_frac = 0.35, 0.65  # tighter below, wider above
+                else:
+                    down_frac, up_frac = 0.65, 0.35  # wider below, tighter above
+            else:
+                # Random walk: slight skew
+                if trend_return > 0:
+                    down_frac, up_frac = 0.40, 0.60
+                else:
+                    down_frac, up_frac = 0.60, 0.40
+
+            lower_price = current_price * (1 - range_pct * down_frac)
+            upper_price = current_price * (1 + range_pct * up_frac)
 
         lower_tick = price_to_tick(lower_price, pair["d0"], pair["d1"])
         upper_tick = price_to_tick(upper_price, pair["d0"], pair["d1"])
@@ -110,16 +145,49 @@ async def compute_oracle(request: OracleRequest):
         )
         paths = simulate_price_paths(sim)
 
-        # 5. Evaluate fee tiers
+        # 5. Evaluate fee tiers with liquidity weighting
+        t0_addr = TOKEN_ADDRESSES.get(t0, "")
+        t1_addr = TOKEN_ADDRESSES.get(t1, "")
+
+        # Fetch TVL for all tiers in parallel from subgraph
+        tvl_tasks = [
+            get_pool_tvl(t0_addr, t1_addr, ft["fee_solidity"])
+            for ft in FEE_TIERS
+        ]
+        tvl_results = await asyncio.gather(*tvl_tasks, return_exceptions=True)
+
         tier_results = []
-        for ft in FEE_TIERS:
+        for i, ft in enumerate(FEE_TIERS):
             pnl = calculate_lp_pnl(
                 paths, lower_price, upper_price,
                 request.capital_usd, ft["fee_bps"], current_price,
             )
-            tier_results.append({**ft, **pnl})
+            tvl = tvl_results[i] if not isinstance(tvl_results[i], Exception) else 0.0
+            tier_results.append({**ft, **pnl, "tvl_usd": tvl})
 
-        best = max(tier_results, key=lambda x: x["expected_apy"])
+        # Fee tier override: user forces a specific tier
+        if request.fee_tier_override is not None:
+            override_match = [t for t in tier_results if t["fee_bps"] == request.fee_tier_override]
+            if override_match:
+                best = override_match[0]
+            else:
+                raise HTTPException(status_code=400, detail=f"Invalid fee tier: {request.fee_tier_override}")
+        else:
+            # Liquidity-weighted ranking
+            # Normalize TVLs across tiers to [0, 1]
+            max_tvl = max((t["tvl_usd"] for t in tier_results), default=1.0)
+            if max_tvl > 0:
+                for t in tier_results:
+                    norm_liq = t["tvl_usd"] / max_tvl
+                    # Score = APY * (0.3 + 0.7 * normalized_liquidity)
+                    # Tiers with 0 liquidity get 30% weight, max liquidity gets 100%
+                    t["score"] = t["expected_apy"] * (0.3 + 0.7 * norm_liq)
+            else:
+                # No liquidity data available, fall back to APY only
+                for t in tier_results:
+                    t["score"] = t["expected_apy"]
+
+            best = max(tier_results, key=lambda x: x["score"])
 
         recommended = FeeTier(
             fee_bps=best["fee_bps"],

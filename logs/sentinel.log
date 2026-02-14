@@ -1,0 +1,502 @@
+2026-01-25 09:24:49,385 - __main__ - INFO - ============================================================
+2026-01-25 09:24:49,386 - __main__ - INFO - ============================================================
+2026-01-25 09:24:49,387 - __main__ - INFO - Objetivo: Identificar oportunidades de 1000%+ em memecoins
+2026-01-25 09:24:49,387 - __main__ - INFO - Modo: Rastreamento em tempo real
+2026-01-25 09:24:49,387 - __main__ - INFO - ============================================================
+2026-01-25 09:24:49,388 - __main__ - INFO -    - Baleias rastreadas: 0
+2026-01-25 09:24:49,388 - __main__ - INFO -    - Criadores rastreados: 0
+2026-01-25 09:24:49,388 - __main__ - INFO -    - Tokens no DB: 0
+2026-01-25 09:24:49,388 - __main__ - INFO -    - Dataset ML: 0 linhas
+2026-01-25 09:24:49,388 - __main__ - INFO - ============================================================
+2026-01-25 09:26:19,096 - __main__ - INFO - ============================================================
+2026-01-25 09:26:19,097 - __main__ - INFO - ============================================================
+2026-01-25 09:26:19,097 - __main__ - INFO - Objetivo: Identificar oportunidades de 1000%+ em memecoins
+2026-01-25 09:26:19,097 - __main__ - INFO - Modo: Rastreamento em tempo real
+2026-01-25 09:26:19,097 - __main__ - INFO - ============================================================
+2026-01-25 09:26:19,098 - __main__ - INFO -    - Baleias rastreadas: 0
+2026-01-25 09:26:19,099 - __main__ - INFO -    - Criadores rastreados: 0
+2026-01-25 09:26:19,099 - __main__ - INFO -    - Tokens no DB: 0
+2026-01-25 09:26:19,099 - __main__ - INFO -    - Dataset ML: 0 linhas
+2026-01-25 09:26:19,099 - __main__ - INFO - ============================================================
+2026-01-25 09:36:19,125 - __main__ - INFO - ============================================================
+2026-01-25 09:36:19,127 - __main__ - INFO - ============================================================
+2026-01-25 09:36:19,127 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 09:36:19,127 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 09:36:19,128 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 09:36:19,128 - __main__ - INFO - Transa��es: 0 registradas
+2026-01-25 09:36:19,128 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 09:36:19,128 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 09:36:19,130 - __main__ - INFO - ============================================================
+2026-01-25 09:46:24,510 - __main__ - INFO - 🚀 Pump.fun Sentinel inicializado
+2026-01-25 09:46:24,510 - __main__ - INFO - ============================================================
+2026-01-25 09:46:24,511 - __main__ - INFO - 🔥 PUMP.FUN SENTINEL - SISTEMA DE RASTREAMENTO DE BALEIAS
+2026-01-25 09:46:24,511 - __main__ - INFO - ============================================================
+2026-01-25 09:46:24,511 - __main__ - INFO - Objetivo: Identificar oportunidades de 1000%+ em memecoins
+2026-01-25 09:46:24,511 - __main__ - INFO - Modo: Rastreamento em tempo real
+2026-01-25 09:46:24,511 - __main__ - INFO - ============================================================
+2026-01-25 09:46:24,511 - __main__ - INFO - 📊 Estatísticas do Sistema:
+2026-01-25 09:46:24,511 - __main__ - INFO -    - Baleias rastreadas: 0
+2026-01-25 09:46:24,511 - __main__ - INFO -    - Criadores rastreados: 0
+2026-01-25 09:46:24,511 - __main__ - INFO -    - Tokens no DB: 0
+2026-01-25 09:46:24,512 - __main__ - INFO -    - Dataset ML: 0 linhas
+2026-01-25 09:46:24,512 - __main__ - INFO - ============================================================
+2026-01-25 09:46:24,512 - __main__ - INFO - 📡 Iniciando monitoramento de novos tokens...
+2026-01-25 09:46:24,516 - __main__ - INFO - 🔌 Conectando ao WebSocket da Pump.fun...
+2026-01-25 09:46:24,533 - __main__ - INFO - 🔍 Iniciando análises periódicas...
+2026-01-25 09:46:25,036 - __main__ - INFO - ✅ WebSocket conectado
+2026-01-25 09:56:24,535 - __main__ - INFO - ============================================================
+2026-01-25 09:56:24,535 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 09:56:24,535 - __main__ - INFO - ============================================================
+2026-01-25 09:56:24,536 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 09:56:24,536 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 09:56:24,536 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 09:56:24,536 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 09:56:24,536 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 09:56:24,536 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 09:56:24,536 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 09:56:24,537 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 09:56:24,537 - __main__ - INFO - ============================================================
+2026-01-25 10:06:24,553 - __main__ - INFO - ============================================================
+2026-01-25 10:06:24,572 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 10:06:24,619 - __main__ - INFO - ============================================================
+2026-01-25 10:06:24,633 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 10:06:24,643 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 10:06:24,647 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 10:06:24,647 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 10:06:24,648 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 10:06:24,649 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 10:06:24,650 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 10:06:24,655 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 10:06:24,660 - __main__ - INFO - ============================================================
+2026-01-25 10:16:24,671 - __main__ - INFO - ============================================================
+2026-01-25 10:16:24,672 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 10:16:24,672 - __main__ - INFO - ============================================================
+2026-01-25 10:16:24,672 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 10:16:24,672 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 10:16:24,672 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 10:16:24,672 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 10:16:24,673 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 10:16:24,673 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 10:16:24,673 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 10:16:24,673 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 10:16:24,673 - __main__ - INFO - ============================================================
+2026-01-25 10:26:24,680 - __main__ - INFO - ============================================================
+2026-01-25 10:26:24,680 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 10:26:24,681 - __main__ - INFO - ============================================================
+2026-01-25 10:26:24,681 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 10:26:24,681 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 10:26:24,681 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 10:26:24,681 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 10:26:24,681 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 10:26:24,681 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 10:26:24,681 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 10:26:24,682 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 10:26:24,682 - __main__ - INFO - ============================================================
+2026-01-25 10:36:24,686 - __main__ - INFO - ============================================================
+2026-01-25 10:36:24,687 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 10:36:24,687 - __main__ - INFO - ============================================================
+2026-01-25 10:36:24,687 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 10:36:24,687 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 10:36:24,687 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 10:36:24,687 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 10:36:24,688 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 10:36:24,688 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 10:36:24,688 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 10:36:24,688 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 10:36:24,688 - __main__ - INFO - ============================================================
+2026-01-25 10:46:24,694 - __main__ - INFO - ============================================================
+2026-01-25 10:46:24,694 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 10:46:24,694 - __main__ - INFO - ============================================================
+2026-01-25 10:46:24,695 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 10:46:24,695 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 10:46:24,695 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 10:46:24,695 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 10:46:24,695 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 10:46:24,696 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 10:46:24,696 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 10:46:24,696 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 10:46:24,696 - __main__ - INFO - ============================================================
+2026-01-25 10:56:24,710 - __main__ - INFO - ============================================================
+2026-01-25 10:56:24,710 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 10:56:24,710 - __main__ - INFO - ============================================================
+2026-01-25 10:56:24,710 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 10:56:24,711 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 10:56:24,711 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 10:56:24,711 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 10:56:24,711 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 10:56:24,711 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 10:56:24,711 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 10:56:24,711 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 10:56:24,711 - __main__ - INFO - ============================================================
+2026-01-25 11:06:24,715 - __main__ - INFO - ============================================================
+2026-01-25 11:06:24,716 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 11:06:24,716 - __main__ - INFO - ============================================================
+2026-01-25 11:06:24,716 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 11:06:24,716 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 11:06:24,716 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 11:06:24,716 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 11:06:24,717 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 11:06:24,717 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 11:06:24,717 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 11:06:24,717 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 11:06:24,717 - __main__ - INFO - ============================================================
+2026-01-25 11:16:24,723 - __main__ - INFO - ============================================================
+2026-01-25 11:16:24,723 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 11:16:24,724 - __main__ - INFO - ============================================================
+2026-01-25 11:16:24,724 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 11:16:24,724 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 11:16:24,724 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 11:16:24,724 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 11:16:24,724 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 11:16:24,725 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 11:16:24,725 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 11:16:24,725 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 11:16:24,725 - __main__ - INFO - ============================================================
+2026-01-25 11:26:24,732 - __main__ - INFO - ============================================================
+2026-01-25 11:26:24,732 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 11:26:24,732 - __main__ - INFO - ============================================================
+2026-01-25 11:26:24,732 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 11:26:24,732 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 11:26:24,733 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 11:26:24,733 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 11:26:24,733 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 11:26:24,733 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 11:26:24,733 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 11:26:24,733 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 11:26:24,734 - __main__ - INFO - ============================================================
+2026-01-25 11:36:24,741 - __main__ - INFO - ============================================================
+2026-01-25 11:36:24,741 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 11:36:24,741 - __main__ - INFO - ============================================================
+2026-01-25 11:36:24,742 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 11:36:24,742 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 11:36:24,742 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 11:36:24,742 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 11:36:24,742 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 11:36:24,742 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 11:36:24,743 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 11:36:24,743 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 11:36:24,743 - __main__ - INFO - ============================================================
+2026-01-25 11:46:24,748 - __main__ - INFO - ============================================================
+2026-01-25 11:46:24,749 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 11:46:24,749 - __main__ - INFO - ============================================================
+2026-01-25 11:46:24,749 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 11:46:24,749 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 11:46:24,749 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 11:46:24,750 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 11:46:24,750 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 11:46:24,750 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 11:46:24,750 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 11:46:24,750 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 11:46:24,750 - __main__ - INFO - ============================================================
+2026-01-25 11:56:24,758 - __main__ - INFO - ============================================================
+2026-01-25 11:56:24,759 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 11:56:24,759 - __main__ - INFO - ============================================================
+2026-01-25 11:56:24,759 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 11:56:24,759 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 11:56:24,759 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 11:56:24,759 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 11:56:24,760 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 11:56:24,760 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 11:56:24,760 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 11:56:24,760 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 11:56:24,760 - __main__ - INFO - ============================================================
+2026-01-25 12:06:24,762 - __main__ - INFO - ============================================================
+2026-01-25 12:06:24,763 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 12:06:24,763 - __main__ - INFO - ============================================================
+2026-01-25 12:06:24,763 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 12:06:24,763 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 12:06:24,763 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 12:06:24,763 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 12:06:24,764 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 12:06:24,764 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 12:06:24,764 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 12:06:24,764 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 12:06:24,764 - __main__ - INFO - ============================================================
+2026-01-25 12:16:31,897 - notifier - WARNING - ⚠️ Notificações desativadas - Configure TELEGRAM_BOT_TOKEN ou DISCORD_WEBHOOK_URL
+2026-01-25 12:16:32,309 - __main__ - INFO - ✅ Enhanced Sentinel inicializado com módulos extras
+2026-01-25 12:32:21,016 - __main__ - INFO - 🚀 Pump.fun Sentinel inicializado
+2026-01-25 12:32:21,016 - __main__ - INFO - ============================================================
+2026-01-25 12:32:21,017 - __main__ - INFO - 🔥 PUMP.FUN SENTINEL - SISTEMA DE RASTREAMENTO DE BALEIAS
+2026-01-25 12:32:21,017 - __main__ - INFO - ============================================================
+2026-01-25 12:32:21,017 - __main__ - INFO - Objetivo: Identificar oportunidades de 1000%+ em memecoins
+2026-01-25 12:32:21,017 - __main__ - INFO - Modo: Rastreamento em tempo real
+2026-01-25 12:32:21,017 - __main__ - INFO - ============================================================
+2026-01-25 12:32:21,017 - __main__ - INFO - 📊 Estatísticas do Sistema:
+2026-01-25 12:32:21,018 - __main__ - INFO -    - Baleias rastreadas: 0
+2026-01-25 12:32:21,018 - __main__ - INFO -    - Criadores rastreados: 0
+2026-01-25 12:32:21,018 - __main__ - INFO -    - Tokens no DB: 0
+2026-01-25 12:32:21,018 - __main__ - INFO -    - Dataset ML: 0 linhas
+2026-01-25 12:32:21,018 - __main__ - INFO - ============================================================
+2026-01-25 12:32:21,018 - __main__ - INFO - 📡 Iniciando monitoramento de novos tokens...
+2026-01-25 12:32:21,024 - __main__ - INFO - 🔌 Conectando ao WebSocket da Pump.fun...
+2026-01-25 12:32:21,047 - __main__ - INFO - 🔍 Iniciando análises periódicas...
+2026-01-25 12:32:21,846 - __main__ - INFO - ✅ WebSocket conectado
+2026-01-25 13:07:12,143 - notifier - INFO - ✅ Sistema de notificações ativado
+2026-01-25 13:07:12,143 - __main__ - INFO - 🚀 Pump.fun Sentinel inicializado
+2026-01-25 13:07:12,144 - __main__ - INFO - ============================================================
+2026-01-25 13:07:12,144 - __main__ - INFO - 🔥 PUMP.FUN SENTINEL - SISTEMA DE RASTREAMENTO DE BALEIAS
+2026-01-25 13:07:12,144 - __main__ - INFO - ============================================================
+2026-01-25 13:07:12,144 - __main__ - INFO - Objetivo: Identificar oportunidades de 1000%+ em memecoins
+2026-01-25 13:07:12,144 - __main__ - INFO - Modo: Rastreamento em tempo real
+2026-01-25 13:07:12,144 - __main__ - INFO - ============================================================
+2026-01-25 13:07:12,144 - __main__ - INFO - 📊 Estatísticas do Sistema:
+2026-01-25 13:07:12,144 - __main__ - INFO -    - Baleias rastreadas: 0
+2026-01-25 13:07:12,145 - __main__ - INFO -    - Criadores rastreados: 0
+2026-01-25 13:07:12,145 - __main__ - INFO -    - Tokens no DB: 0
+2026-01-25 13:07:12,145 - __main__ - INFO -    - Dataset ML: 0 linhas
+2026-01-25 13:07:12,145 - __main__ - INFO - ============================================================
+2026-01-25 13:07:12,145 - __main__ - INFO - 📡 Iniciando monitoramento de novos tokens...
+2026-01-25 13:07:12,149 - __main__ - INFO - 🔌 Conectando ao WebSocket da Pump.fun...
+2026-01-25 13:07:12,168 - __main__ - INFO - 🔍 Iniciando análises periódicas...
+2026-01-25 13:07:12,912 - __main__ - INFO - ✅ WebSocket conectado
+2026-01-25 13:11:00,637 - notifier - INFO - ✅ Sistema de notificações ativado
+2026-01-25 13:11:00,637 - __main__ - INFO - 🚀 Pump.fun Sentinel inicializado
+2026-01-25 13:11:00,637 - __main__ - INFO - ============================================================
+2026-01-25 13:11:00,638 - __main__ - INFO - 🔥 PUMP.FUN SENTINEL - SISTEMA DE RASTREAMENTO DE BALEIAS
+2026-01-25 13:11:00,638 - __main__ - INFO - ============================================================
+2026-01-25 13:11:00,638 - __main__ - INFO - Objetivo: Identificar oportunidades de 1000%+ em memecoins
+2026-01-25 13:11:00,638 - __main__ - INFO - Modo: Rastreamento em tempo real
+2026-01-25 13:11:00,638 - __main__ - INFO - ============================================================
+2026-01-25 13:11:00,638 - __main__ - INFO - 📊 Estatísticas do Sistema:
+2026-01-25 13:11:00,638 - __main__ - INFO -    - Baleias rastreadas: 0
+2026-01-25 13:11:00,638 - __main__ - INFO -    - Criadores rastreados: 0
+2026-01-25 13:11:00,639 - __main__ - INFO -    - Tokens no DB: 0
+2026-01-25 13:11:00,639 - __main__ - INFO -    - Dataset ML: 0 linhas
+2026-01-25 13:11:00,639 - __main__ - INFO - ============================================================
+2026-01-25 13:11:00,639 - __main__ - INFO - 📡 Iniciando monitoramento de novos tokens...
+2026-01-25 13:11:00,643 - __main__ - INFO - 🔌 Conectando ao WebSocket da Pump.fun...
+2026-01-25 13:11:00,662 - __main__ - INFO - 🔍 Iniciando análises periódicas...
+2026-01-25 13:11:03,610 - __main__ - INFO - ✅ WebSocket conectado
+2026-01-25 13:21:00,667 - __main__ - INFO - ============================================================
+2026-01-25 13:21:00,668 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 13:21:00,668 - __main__ - INFO - ============================================================
+2026-01-25 13:21:00,668 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 13:21:00,668 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 13:21:00,668 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 13:21:00,669 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 13:21:00,669 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 13:21:00,669 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 13:21:00,669 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 13:21:00,669 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 13:21:00,669 - __main__ - INFO - ============================================================
+2026-01-25 13:28:33,065 - notifier - INFO - ✅ Sistema de notificações ativado
+2026-01-25 13:28:33,065 - __main__ - INFO - 🚀 Pump.fun Sentinel inicializado
+2026-01-25 13:28:33,065 - __main__ - INFO - ============================================================
+2026-01-25 13:28:33,066 - __main__ - INFO - 🔥 PUMP.FUN SENTINEL - SISTEMA DE RASTREAMENTO DE BALEIAS
+2026-01-25 13:28:33,066 - __main__ - INFO - ============================================================
+2026-01-25 13:28:33,066 - __main__ - INFO - Objetivo: Identificar oportunidades de 1000%+ em memecoins
+2026-01-25 13:28:33,066 - __main__ - INFO - Modo: Rastreamento em tempo real
+2026-01-25 13:28:33,066 - __main__ - INFO - ============================================================
+2026-01-25 13:28:33,066 - __main__ - INFO - 📊 Estatísticas do Sistema:
+2026-01-25 13:28:33,066 - __main__ - INFO -    - Baleias rastreadas: 0
+2026-01-25 13:28:33,066 - __main__ - INFO -    - Criadores rastreados: 0
+2026-01-25 13:28:33,066 - __main__ - INFO -    - Tokens no DB: 0
+2026-01-25 13:28:33,067 - __main__ - INFO -    - Dataset ML: 0 linhas
+2026-01-25 13:28:33,067 - __main__ - INFO - ============================================================
+2026-01-25 13:28:33,067 - __main__ - INFO - 📡 Iniciando monitoramento de novos tokens...
+2026-01-25 13:28:33,071 - __main__ - INFO - 🔌 Conectando ao WebSocket da Pump.fun...
+2026-01-25 13:28:33,091 - __main__ - INFO - 🔍 Iniciando análises periódicas...
+2026-01-25 13:28:33,091 - __main__ - INFO - 📱 Iniciando reporter de status para Telegram...
+2026-01-25 13:28:33,594 - __main__ - INFO - ✅ WebSocket conectado
+2026-01-25 13:33:33,948 - notifier - INFO - 📤 Relatório de status enviado ao Telegram
+2026-01-25 13:38:33,101 - __main__ - INFO - ============================================================
+2026-01-25 13:38:33,101 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 13:38:33,102 - __main__ - INFO - ============================================================
+2026-01-25 13:38:33,102 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 13:38:33,102 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 13:38:33,102 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 13:38:33,102 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 13:38:33,102 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 13:38:33,102 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 13:38:33,103 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 13:38:33,103 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 13:38:33,103 - __main__ - INFO - ============================================================
+2026-01-25 13:48:33,105 - __main__ - INFO - ============================================================
+2026-01-25 13:48:33,106 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 13:48:33,106 - __main__ - INFO - ============================================================
+2026-01-25 13:48:33,106 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 13:48:33,106 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 13:48:33,106 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 13:48:33,106 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 13:48:33,107 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 13:48:33,107 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 13:48:33,107 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 13:48:33,107 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 13:48:33,107 - __main__ - INFO - ============================================================
+2026-01-25 13:58:33,118 - __main__ - INFO - ============================================================
+2026-01-25 13:58:33,119 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 13:58:33,119 - __main__ - INFO - ============================================================
+2026-01-25 13:58:33,119 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 13:58:33,119 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 13:58:33,119 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 13:58:33,119 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 13:58:33,120 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 13:58:33,120 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 13:58:33,120 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 13:58:33,120 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 13:58:33,120 - __main__ - INFO - ============================================================
+2026-01-25 14:08:33,134 - __main__ - INFO - ============================================================
+2026-01-25 14:08:33,134 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 14:08:33,134 - __main__ - INFO - ============================================================
+2026-01-25 14:08:33,135 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 14:08:33,135 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 14:08:33,135 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 14:08:33,135 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 14:08:33,135 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 14:08:33,135 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 14:08:33,136 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 14:08:33,136 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 14:08:33,136 - __main__ - INFO - ============================================================
+2026-01-25 14:18:33,139 - __main__ - INFO - ============================================================
+2026-01-25 14:18:33,139 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 14:18:33,139 - __main__ - INFO - ============================================================
+2026-01-25 14:18:33,140 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 14:18:33,140 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 14:18:33,140 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 14:18:33,140 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 14:18:33,140 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 14:18:33,140 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 14:18:33,140 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 14:18:33,141 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 14:18:33,141 - __main__ - INFO - ============================================================
+2026-01-25 14:28:33,147 - __main__ - INFO - ============================================================
+2026-01-25 14:28:33,147 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 14:28:33,147 - __main__ - INFO - ============================================================
+2026-01-25 14:28:33,147 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 14:28:33,147 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 14:28:33,147 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 14:28:33,148 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 14:28:33,148 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 14:28:33,148 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 14:28:33,148 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 14:28:33,148 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 14:28:33,148 - __main__ - INFO - ============================================================
+2026-01-25 14:33:34,741 - notifier - INFO - 📤 Relatório de status enviado ao Telegram
+2026-01-25 14:33:38,312 - __main__ - WARNING - WebSocket desconectado: no close frame received or sent. Reconectando em 5s...
+2026-01-25 14:33:44,744 - __main__ - INFO - ✅ WebSocket conectado
+2026-01-25 14:38:33,156 - __main__ - INFO - ============================================================
+2026-01-25 14:38:33,156 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 14:38:33,157 - __main__ - INFO - ============================================================
+2026-01-25 14:38:33,157 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 14:38:33,157 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 14:38:33,157 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 14:38:33,157 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 14:38:33,157 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 14:38:33,158 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 14:38:33,158 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 14:38:33,158 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 14:38:33,158 - __main__ - INFO - ============================================================
+2026-01-25 14:48:33,163 - __main__ - INFO - ============================================================
+2026-01-25 14:48:33,163 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 14:48:33,163 - __main__ - INFO - ============================================================
+2026-01-25 14:48:33,163 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 14:48:33,164 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 14:48:33,164 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 14:48:33,164 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 14:48:33,164 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 14:48:33,164 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 14:48:33,164 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 14:48:33,164 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 14:48:33,165 - __main__ - INFO - ============================================================
+2026-01-25 14:58:33,168 - __main__ - INFO - ============================================================
+2026-01-25 14:58:33,169 - __main__ - INFO - 📊 RELATÓRIO DE ATIVIDADE
+2026-01-25 14:58:33,169 - __main__ - INFO - ============================================================
+2026-01-25 14:58:33,169 - __main__ - INFO - Baleias: 0 total, 0 ativas
+2026-01-25 14:58:33,169 - __main__ - INFO - Criadores: 0 total, 0 promissores
+2026-01-25 14:58:33,170 - __main__ - INFO - Tokens: 0 rastreados
+2026-01-25 14:58:33,170 - __main__ - INFO - Transações: 0 registradas
+2026-01-25 14:58:33,170 - __main__ - INFO - Oportunidades detectadas: 0
+2026-01-25 14:58:33,170 - __main__ - INFO - Dataset ML: 0 linhas
+2026-01-25 14:58:33,170 - __main__ - INFO - 
+🐋 Top 5 Baleias:
+2026-01-25 14:58:33,170 - __main__ - INFO - 
+✨ Top 5 Criadores:
+2026-01-25 14:58:33,170 - __main__ - INFO - ============================================================
+2026-01-25 20:57:11,125 - ✅ CSV criado: data\tokens_ml.csv
+2026-01-25 20:57:11,126 - ======================================================================
+2026-01-25 20:57:11,126 - 🚀 PUMP.FUN TRACKER V3.0 - Sistema Simplificado
+2026-01-25 20:57:11,126 - ======================================================================
+2026-01-25 20:57:11,126 - 📊 Estratégia: SALVAR TUDO para ML (bons E ruins)
+2026-01-25 20:57:11,126 - 🎯 Score mínimo para oportunidade: 50/100
+2026-01-25 20:57:11,127 - 💾 Arquivo CSV: data/tokens_ml.csv
+2026-01-25 20:57:11,127 - ======================================================================
+2026-01-25 20:57:11,127 - 
+🔄 Iteração #1
+2026-01-25 20:57:11,319 - ⚠️ API status: 530
+2026-01-25 20:57:11,319 - ⚠️ API não retornou tokens
+2026-01-25 20:57:26,324 - 
+🔄 Iteração #2
+2026-01-25 20:57:26,397 - ⚠️ API status: 530
+2026-01-25 20:57:26,398 - ⚠️ API não retornou tokens
+2026-01-25 20:57:41,413 - 
+🔄 Iteração #3
+2026-01-25 20:57:41,508 - ⚠️ API status: 530
+2026-01-25 20:57:41,508 - ⚠️ API não retornou tokens
+2026-01-25 20:57:56,516 - 
+🔄 Iteração #4
+2026-01-25 20:57:56,587 - ⚠️ API status: 530
+2026-01-25 20:57:56,588 - ⚠️ API não retornou tokens
+2026-01-25 20:58:11,602 - 
+🔄 Iteração #5
+2026-01-25 20:58:11,711 - ⚠️ API status: 530
+2026-01-25 20:58:11,712 - ⚠️ API não retornou tokens
+2026-01-25 20:58:26,719 - 
+🔄 Iteração #6
+2026-01-25 20:58:26,783 - ⚠️ API status: 530
+2026-01-25 20:58:26,783 - ⚠️ API não retornou tokens
+2026-01-25 20:58:41,789 - 
+🔄 Iteração #7
+2026-01-25 20:58:41,873 - ⚠️ API status: 530
+2026-01-25 20:58:41,873 - ⚠️ API não retornou tokens
+2026-01-25 20:58:56,882 - 
+🔄 Iteração #8
+2026-01-25 20:58:57,001 - ⚠️ API status: 530
+2026-01-25 20:58:57,001 - ⚠️ API não retornou tokens
+2026-01-25 20:58:58,999 - 
+⏹️ Sistema parado pelo usuário

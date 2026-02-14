@@ -1,0 +1,26 @@
+Metadata-Version: 2.4
+Name: CryptoQuant
+Version: 0.1.0
+Summary: Sistema de Trading Algoritmico de Proxima Geracao
+Author: Quant Factory Team
+Requires-Python: >=3.10,<3.12
+Requires-Dist: polars>=0.20.0
+Requires-Dist: pyarrow>=14.0.0
+Requires-Dist: numpy<2.0.0,>=1.23.5
+Requires-Dist: vectorbt>=0.28.0
+Requires-Dist: numba<0.60.0,>=0.58.0
+Requires-Dist: deap<1.5.0,>=1.4.1
+Requires-Dist: nolds<0.6.0,>=0.5.2
+Requires-Dist: scipy<1.13.0,>=1.11.0
+Requires-Dist: scikit-learn<1.5.0,>=1.3.0
+Requires-Dist: pyportfolioopt<1.6.0,>=1.5.5
+Requires-Dist: pandas<2.2.0,>=2.0.0
+Requires-Dist: python-dateutil>=2.8.2
+Requires-Dist: pytz>=2023.3
+Provides-Extra: indicators
+Requires-Dist: pandas-ta>=0.3.14b0; extra == "indicators"
+Dynamic: author
+Dynamic: provides-extra
+Dynamic: requires-dist
+Dynamic: requires-python
+Dynamic: summary

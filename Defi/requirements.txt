@@ -1,0 +1,4 @@
+# Defi - Data Loader e Backtest Delta Neutra
+pandas>=2.0.0
+yfinance>=0.2.28
+matplotlib>=3.7.0

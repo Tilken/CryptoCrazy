@@ -1,0 +1,5 @@
+CryptoQuant Startup Log 
+Data: Tue 02/10/2026  9:42:30.51 
+ 
+[INFO] Diretorio do projeto: C:\Users\tilke\OneDrive\Documents\CryptoCrazy\CryptoQuant\ 
+[3/4] Verificando npm... 

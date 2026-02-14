@@ -1,0 +1,111 @@
+================================================================================
+  🚀 COMO COMEÇAR - UNISWAPX FILLER (MODO SIMULAÇÃO)
+================================================================================
+
+OPÇÃO MAIS FÁCIL (Recomendado):
+────────────────────────────────
+1. Clique duas vezes no arquivo: INICIAR.bat
+2. Aguarde a instalação automática
+3. Pronto! O código vai rodar
+
+──────────────────────────────────────────────────────────────────────────────
+
+OPÇÃO MANUAL (Passo a Passo):
+──────────────────────────────
+
+PASSO 1: Instalar Node.js
+─────────────────────────
+- Acesse: https://nodejs.org/
+- Baixe a versão LTS
+- Instale (Next, Next, Install)
+- REINICIE o terminal/PowerShell
+
+PASSO 2: Abrir Terminal na Pasta
+──────────────────────────────────
+Abra PowerShell ou CMD e digite:
+
+    cd C:\Users\tilke\OneDrive\Documents\CryptoCrazy\WhaleTracker
+
+PASSO 3: Instalar TypeScript
+─────────────────────────────
+    npm install -g typescript ts-node
+
+PASSO 4: Instalar Dependências
+───────────────────────────────
+    npm install
+
+(Aguarde alguns minutos...)
+
+PASSO 5: Criar Arquivo .env (Opcional)
+────────────────────────────────────────
+Crie um arquivo chamado ".env" na pasta WhaleTracker:
+
+    ETH_RPC_URL=https://eth.llamarpc.com
+    CHAIN_ID=1
+
+OU deixe vazio - o código funciona sem ele!
+
+PASSO 6: Executar
+─────────────────
+    npm run dev
+
+OU:
+
+    npx ts-node uniswapx-filler.ts
+
+──────────────────────────────────────────────────────────────────────────────
+
+✅ O QUE ESPERAR:
+─────────────────
+Você verá mensagens como:
+
+    🚀 UNISWAPX FILLER - Sistema de Market Making
+    ⚠️ Modo simulação - configure PRIVATE_KEY para executar trades reais
+    📡 15 ordens abertas encontradas
+    🎯 3 oportunidades lucrativas encontradas
+    ✅ [SIMULAÇÃO] Fill executado...
+
+──────────────────────────────────────────────────────────────────────────────
+
+🛑 PARA PARAR:
+──────────────
+Pressione: Ctrl + C
+
+──────────────────────────────────────────────────────────────────────────────
+
+❓ PROBLEMAS?
+─────────────
+- "npm não é reconhecido" → Instale Node.js
+- "Cannot find module" → Execute: npm install
+- "ts-node não encontrado" → Execute: npm install -g ts-node
+- Nada aparece → Normal! Nem sempre há oportunidades. Deixe rodando.
+
+──────────────────────────────────────────────────────────────────────────────
+
+📚 APRENDER TYPESCRIPT:
+────────────────────────
+Python:          TypeScript:
+def funcao():    function funcao(): void
+x = 10           const x: number = 10
+print("oi")      console.log("oi")
+
+Recursos:
+- https://www.typescriptlang.org/docs/handbook/typescript-in-5-minutes.html
+
+──────────────────────────────────────────────────────────────────────────────
+
+🎉 PRONTO!
+───────────
+Se você viu a mensagem de inicialização, está funcionando!
+
+Deixe rodando e observe. O código roda em loop infinito verificando
+oportunidades a cada 10 segundos.
+
+──────────────────────────────────────────────────────────────────────────────
+
+Para mais detalhes, veja:
+- GUIA_INICIO.md (guia completo passo a passo)
+- QUICK_START.md (início rápido)
+- README.md (documentação geral)
+
+================================================================================

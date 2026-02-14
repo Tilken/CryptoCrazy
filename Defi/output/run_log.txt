@@ -1,0 +1,12 @@
+2026-01-31T11:52:49.595095 | Relatório salvo: C:\Users\tilke\OneDrive\Documents\CryptoCrazy\Defi\output\final_report.csv (12 linhas)
+2026-01-31T11:52:50.018483 | Dashboard salvo: C:\Users\tilke\OneDrive\Documents\CryptoCrazy\Defi\output\dashboard_overview.png
+2026-01-31T11:52:50.638026 | Execução concluída.
+2026-01-31T11:55:48.589698 | Relatório salvo: C:\Users\tilke\OneDrive\Documents\CryptoCrazy\Defi\output\final_report.csv (12 linhas)
+2026-01-31T11:55:49.014485 | Dashboard salvo: C:\Users\tilke\OneDrive\Documents\CryptoCrazy\Defi\output\dashboard_overview.png
+2026-01-31T11:55:49.818110 | Execução concluída.
+2026-01-31T12:03:22.941588 | Relatório salvo: C:\Users\tilke\OneDrive\Documents\CryptoCrazy\Defi\output\final_report.csv (12 linhas)
+2026-01-31T12:03:23.342436 | Dashboard salvo: C:\Users\tilke\OneDrive\Documents\CryptoCrazy\Defi\output\dashboard_overview.png
+2026-01-31T12:03:23.924404 | Execução concluída.
+2026-01-31T12:04:57.281233 | Relatório salvo: C:\Users\tilke\OneDrive\Documents\CryptoCrazy\Defi\output\final_report.csv (12 linhas)
+2026-01-31T12:04:57.705681 | Dashboard salvo: C:\Users\tilke\OneDrive\Documents\CryptoCrazy\Defi\output\dashboard_overview.png
+2026-01-31T12:04:58.307072 | Execução concluída.

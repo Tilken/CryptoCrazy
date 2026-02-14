@@ -32,6 +32,13 @@ function getRiskLabel(value: number): { label: string; color: string } {
   return { label: "Degen", color: "text-red-400" };
 }
 
+const FEE_TIER_OPTIONS = [
+  { bps: 1, label: "0.01%", desc: "Stablecoins" },
+  { bps: 5, label: "0.05%", desc: "Correlated pairs" },
+  { bps: 30, label: "0.3%", desc: "Standard" },
+  { bps: 100, label: "1%", desc: "Exotic pairs" },
+];
+
 interface ConfiguratorProps {
   onCompute: (config: {
     pairIndex: number;
@@ -39,6 +46,7 @@ interface ConfiguratorProps {
     riskAppetite: number;
     customLowerPrice?: number;
     customUpperPrice?: number;
+    feeTierOverride?: number;
   }) => void;
   isComputing: boolean;
   lastResult?: OracleResult | null;
@@ -54,6 +62,8 @@ export function Configurator({
   const [pairIndex, setPairIndex] = useState(0);
   const [capitalUSD, setCapitalUSD] = useState("1000");
   const [riskAppetite, setRiskAppetite] = useState([50]);
+  const [feeMode, setFeeMode] = useState<"oracle" | "custom">("oracle");
+  const [customFeeBps, setCustomFeeBps] = useState(30);
   const [rangeMode, setRangeMode] = useState<"oracle" | "custom">("oracle");
   const [customLower, setCustomLower] = useState("");
   const [customUpper, setCustomUpper] = useState("");

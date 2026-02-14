@@ -8,6 +8,7 @@ class OracleRequest(BaseModel):
     risk_appetite: int  # 0-100
     custom_lower_price: float | None = None  # Optional: user-defined lower bound
     custom_upper_price: float | None = None  # Optional: user-defined upper bound
+    fee_tier_override: int | None = None  # Optional: force specific fee tier (1, 5, 30, 100 bps)
 
 
 class FeeTier(BaseModel):

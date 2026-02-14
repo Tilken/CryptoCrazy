@@ -46,6 +46,7 @@ export interface OracleRequest {
   risk_appetite: number;
   custom_lower_price?: number;
   custom_upper_price?: number;
+  fee_tier_override?: number;
 }
 
 export interface LivePrices {

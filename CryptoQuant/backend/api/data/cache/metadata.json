@@ -1,0 +1,26 @@
+{
+  "BTCUSDT_1h_180d": {
+    "symbol": "BTCUSDT",
+    "interval": "1h",
+    "days": 180,
+    "n_points": 4320,
+    "cached_at": "2026-02-10T23:13:31.374299",
+    "file": "BTCUSDT_1h_180d.npz"
+  },
+  "BTCUSDT_1d_180d": {
+    "symbol": "BTCUSDT",
+    "interval": "1d",
+    "days": 180,
+    "n_points": 180,
+    "cached_at": "2026-02-10T23:13:25.875304",
+    "file": "BTCUSDT_1d_180d.npz"
+  },
+  "BTCUSDT_5m_180d": {
+    "symbol": "BTCUSDT",
+    "interval": "5m",
+    "days": 180,
+    "n_points": 51840,
+    "cached_at": "2026-02-11T07:31:30.239225",
+    "file": "BTCUSDT_5m_180d.npz"
+  }
+}

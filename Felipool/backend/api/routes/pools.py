@@ -29,6 +29,38 @@ async def _query_subgraph(query: str) -> dict | None:
     return None
 
 
+async def get_pool_tvl(token0_address: str, token1_address: str, fee: int) -> float:
+    """Get TVL (USD) for a specific pool. Returns 0 if pool not found.
+
+    Args:
+        token0_address: Token address (checksummed or lowercase)
+        token1_address: Token address (checksummed or lowercase)
+        fee: Uniswap V3 fee value (100, 500, 3000, 10000)
+    """
+    t0 = token0_address.lower()
+    t1 = token1_address.lower()
+    query = f"""
+    {{
+      pools(
+        where: {{
+          token0_in: ["{t0}", "{t1}"],
+          token1_in: ["{t0}", "{t1}"],
+          feeTier: "{fee}"
+        }},
+        first: 1,
+        orderBy: totalValueLockedUSD,
+        orderDirection: desc
+      ) {{
+        totalValueLockedUSD
+      }}
+    }}
+    """
+    data = await _query_subgraph(query)
+    if not data or not data.get("pools") or len(data["pools"]) == 0:
+        return 0.0
+    return float(data["pools"][0].get("totalValueLockedUSD", 0))
+
+
 @router.get("/info")
 async def pool_info(
     token0: str = Query(..., description="Token0 address"),

@@ -1,0 +1,5 @@
+# Base Tracker Dependencies
+# Install with: pip install -r requirements.txt
+
+websockets>=12.0
+python-dotenv>=1.0.0
