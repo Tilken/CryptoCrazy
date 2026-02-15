@@ -192,6 +192,61 @@ export function Configurator({
           </div>
         </div>
 
+        {/* Fee Tier Selection */}
+        <div className="space-y-3">
+          <label className="text-sm font-medium text-muted-foreground">
+            Fee Tier
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setFeeMode("oracle")}
+              className={`px-3 py-2 text-xs font-medium rounded-lg border transition-colors ${
+                feeMode === "oracle"
+                  ? "bg-indigo-600/20 border-indigo-500/50 text-indigo-400"
+                  : "bg-transparent border-border/50 text-muted-foreground hover:border-border"
+              }`}
+            >
+              Oracle Auto
+            </button>
+            <button
+              type="button"
+              onClick={() => setFeeMode("custom")}
+              className={`px-3 py-2 text-xs font-medium rounded-lg border transition-colors ${
+                feeMode === "custom"
+                  ? "bg-indigo-600/20 border-indigo-500/50 text-indigo-400"
+                  : "bg-transparent border-border/50 text-muted-foreground hover:border-border"
+              }`}
+            >
+              Choose Tier
+            </button>
+          </div>
+          {feeMode === "oracle" && (
+            <p className="text-xs text-muted-foreground">
+              The Oracle picks the best tier weighted by APY and on-chain liquidity.
+            </p>
+          )}
+          {feeMode === "custom" && (
+            <div className="grid grid-cols-4 gap-2">
+              {FEE_TIER_OPTIONS.map((tier) => (
+                <button
+                  key={tier.bps}
+                  type="button"
+                  onClick={() => setCustomFeeBps(tier.bps)}
+                  className={`flex flex-col items-center gap-0.5 px-2 py-2.5 rounded-lg border transition-colors ${
+                    customFeeBps === tier.bps
+                      ? "bg-indigo-600/20 border-indigo-500/50 text-indigo-400"
+                      : "bg-transparent border-border/50 text-muted-foreground hover:border-border"
+                  }`}
+                >
+                  <span className="text-sm font-semibold">{tier.label}</span>
+                  <span className="text-[10px] text-muted-foreground/70">{tier.desc}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
         {/* Range Mode Toggle */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
@@ -313,6 +368,7 @@ export function Configurator({
                     customUpperPrice: Number(customUpper),
                   }
                 : {}),
+              ...(feeMode === "custom" ? { feeTierOverride: customFeeBps } : {}),
             })
           }
         >
