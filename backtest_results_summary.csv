@@ -1,5 +1,0 @@
-Pool,Category,ROI (%),Max DD (%),Rebalances,Status
-USDC-USDT,STABLE,0.0,0.0,0,Erro Dados
-WBTC-WETH,CORRELATED,10.19,4.3,0,Sucesso
-WSTETH-WETH,CORRELATED,,0.0,0,Sucesso
-WETH-LINK,BLUECHIP,45.67,1.33,0,Sucesso

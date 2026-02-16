@@ -1,6 +1,24 @@
-# Felipool is a standalone repo (has its own .git)
-Felipool/
+# CryptoCrazy repo tracks ONLY Felipool + CryptoQuant. Ignore everything else:
+BaseTracker/
+Defi/
+PumpFun/
+PumpFun - Copy/
+WhaleTracker/
+Old/
+backup/
+data/
+logs/
+.claude/
+.vscode/
+active_trades.parquet
+backtest_results_summary.csv
+blacklist_devs.csv
+live_watchlist.csv
+pending_pools.parquet
+README_V3.md
+whitelist_devs.csv
 
+# Common
 node_modules
 __pycache__
 *.pyc
