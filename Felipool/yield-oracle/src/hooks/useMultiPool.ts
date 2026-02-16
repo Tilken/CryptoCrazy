@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useEffect, useState } from "react";
 import { useReadContracts } from "wagmi";
 import { UNISWAP_V3_FACTORY_ABI, UNISWAP_V3_POOL_ABI } from "@/lib/abis";
 import { UNISWAP } from "@/utils/constants";
 import { tickToPrice } from "@/lib/uniswap-math";
+import { fetchPoolInfo } from "@/services/api";
 
 const FACTORY = UNISWAP.FACTORY as `0x${string}`;
 const ZERO = "0x0000000000000000000000000000000000000000";
@@ -23,6 +24,7 @@ export interface PoolTierInfo {
   poolAddress: `0x${string}` | null;
   exists: boolean;
   liquidity: bigint | null;
+  tvlUsd: number | null;
   currentTick: number | null;
   currentPrice: number | null;
 }
@@ -90,7 +92,33 @@ export function useMultiPool({
     query: { enabled: dataCalls.length > 0 },
   });
 
-  // 3. Assemble
+  // 3. Fetch TVL in USD from backend subgraph API
+  const [tvlMap, setTvlMap] = useState<Record<number, number>>({});
+
+  useEffect(() => {
+    if (loadPools) return;
+    let cancelled = false;
+
+    async function fetchTvls() {
+      const results: Record<number, number> = {};
+      await Promise.all(
+        FEE_TIERS.map(async (t) => {
+          try {
+            const info = await fetchPoolInfo(token0Address, token1Address, t.fee);
+            if (!cancelled) results[t.fee] = info.tvl_usd;
+          } catch {
+            results[t.fee] = 0;
+          }
+        })
+      );
+      if (!cancelled) setTvlMap(results);
+    }
+
+    fetchTvls();
+    return () => { cancelled = true; };
+  }, [token0Address, token1Address, loadPools]);
+
+  // 4. Assemble
   const tiers: PoolTierInfo[] = useMemo(() => {
     let dataIdx = 0;
     return FEE_TIERS.map((tier, i) => {
@@ -101,6 +129,7 @@ export function useMultiPool({
           poolAddress: null,
           exists: false,
           liquidity: null,
+          tvlUsd: tvlMap[tier.fee] ?? null,
           currentTick: null,
           currentPrice: null,
         };
@@ -130,11 +159,12 @@ export function useMultiPool({
         poolAddress: addr,
         exists: true,
         liquidity,
+        tvlUsd: tvlMap[tier.fee] ?? null,
         currentTick,
         currentPrice,
       };
     });
-  }, [pools, dataResults, token0Decimals, token1Decimals]);
+  }, [pools, dataResults, token0Decimals, token1Decimals, tvlMap]);
 
   return { tiers, isLoading: loadPools || loadData };
 }

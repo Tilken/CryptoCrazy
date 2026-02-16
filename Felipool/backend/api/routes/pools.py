@@ -29,6 +29,78 @@ async def _query_subgraph(query: str) -> dict | None:
     return None
 
 
+async def get_pool_stats(token0_address: str, token1_address: str, fee: int) -> dict:
+    """Get pool TVL, volume, and daily fee yield from the subgraph.
+
+    Returns dict with: tvl_usd, volume_usd, daily_fee_yield (feesUSD/tvlUSD avg over 7d).
+    """
+    t0 = token0_address.lower()
+    t1 = token1_address.lower()
+
+    # First get the pool address and TVL
+    pool_query = f"""
+    {{
+      pools(
+        where: {{
+          token0_in: ["{t0}", "{t1}"],
+          token1_in: ["{t0}", "{t1}"],
+          feeTier: "{fee}"
+        }},
+        first: 1,
+        orderBy: totalValueLockedUSD,
+        orderDirection: desc
+      ) {{
+        id
+        totalValueLockedUSD
+        volumeUSD
+      }}
+    }}
+    """
+    data = await _query_subgraph(pool_query)
+    if not data or not data.get("pools") or len(data["pools"]) == 0:
+        return {"tvl_usd": 0.0, "volume_usd": 0.0, "daily_fee_yield": 0.0}
+
+    pool = data["pools"][0]
+    tvl = float(pool.get("totalValueLockedUSD", 0))
+    volume = float(pool.get("volumeUSD", 0))
+    pool_id = pool["id"]
+
+    # Now get 7-day fee data to calculate average daily fee yield
+    day_query = f"""
+    {{
+      poolDayDatas(
+        where: {{ pool: "{pool_id}" }},
+        orderBy: date,
+        orderDirection: desc,
+        first: 7
+      ) {{
+        feesUSD
+        tvlUSD
+      }}
+    }}
+    """
+    day_data = await _query_subgraph(day_query)
+
+    daily_fee_yield = 0.0
+    if day_data and day_data.get("poolDayDatas"):
+        days = day_data["poolDayDatas"]
+        # Calculate average daily fee yield = avg(feesUSD / tvlUSD) over available days
+        yields = []
+        for d in days:
+            d_tvl = float(d.get("tvlUSD", 0))
+            d_fees = float(d.get("feesUSD", 0))
+            if d_tvl > 0:
+                yields.append(d_fees / d_tvl)
+        if yields:
+            daily_fee_yield = sum(yields) / len(yields)
+
+    return {
+        "tvl_usd": tvl,
+        "volume_usd": volume,
+        "daily_fee_yield": daily_fee_yield,
+    }
+
+
 async def get_pool_tvl(token0_address: str, token1_address: str, fee: int) -> float:
     """Get TVL (USD) for a specific pool. Returns 0 if pool not found.
 

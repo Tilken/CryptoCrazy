@@ -2,16 +2,12 @@
 
 import { useMultiPool, type PoolTierInfo } from "@/hooks/useMultiPool";
 
-function formatLiquidity(liq: bigint | null): string {
-  if (!liq) return "—";
-  const n = Number(liq);
-  if (n >= 1e18) return `${(n / 1e18).toFixed(1)}E`;
-  if (n >= 1e15) return `${(n / 1e15).toFixed(1)}P`;
-  if (n >= 1e12) return `${(n / 1e12).toFixed(1)}T`;
-  if (n >= 1e9) return `${(n / 1e9).toFixed(1)}B`;
-  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
-  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
-  return n.toString();
+function formatTvl(tvl: number | null): string {
+  if (tvl === null || tvl === 0) return "—";
+  if (tvl >= 1e9) return `$${(tvl / 1e9).toFixed(1)}B`;
+  if (tvl >= 1e6) return `$${(tvl / 1e6).toFixed(1)}M`;
+  if (tvl >= 1e3) return `$${(tvl / 1e3).toFixed(0)}K`;
+  return `$${tvl.toFixed(0)}`;
 }
 
 interface PoolComparisonProps {
@@ -52,9 +48,9 @@ export function PoolComparison({
     );
   }
 
-  // Find max liquidity for relative bar widths
-  const maxLiq = Math.max(
-    ...tiers.map((t) => (t.liquidity ? Number(t.liquidity) : 0)),
+  // Find max TVL for relative bar widths
+  const maxTvl = Math.max(
+    ...tiers.map((t) => t.tvlUsd ?? 0),
     1
   );
 
@@ -67,9 +63,7 @@ export function PoolComparison({
       <div className="space-y-2">
         {tiers.map((tier) => {
           const isRec = tier.bps === recommendedBps;
-          const liqRatio = tier.liquidity
-            ? Number(tier.liquidity) / maxLiq
-            : 0;
+          const tvlRatio = (tier.tvlUsd ?? 0) / maxTvl;
 
           return (
             <div
@@ -101,7 +95,7 @@ export function PoolComparison({
                   )}
                 </div>
                 <span className="text-xs font-mono tabular-nums text-muted-foreground">
-                  {formatLiquidity(tier.liquidity)}
+                  {formatTvl(tier.tvlUsd)}
                 </span>
               </div>
 
@@ -112,7 +106,7 @@ export function PoolComparison({
                     className={`h-full rounded-full transition-all ${
                       isRec ? "bg-indigo-500" : "bg-zinc-500"
                     }`}
-                    style={{ width: `${Math.max(liqRatio * 100, 2)}%` }}
+                    style={{ width: `${Math.max(tvlRatio * 100, 2)}%` }}
                   />
                 </div>
               )}

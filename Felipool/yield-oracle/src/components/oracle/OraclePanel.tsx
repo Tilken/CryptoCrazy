@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import {
   Card,
   CardContent,
@@ -9,6 +10,7 @@ import {
 } from "@/components/ui/card";
 import { formatUSD } from "@/utils/format";
 import type { OracleResult } from "@/services/api";
+import { fetchPoolInfo } from "@/services/api";
 import { usePoolInfo } from "@/hooks/usePoolInfo";
 import { PoolComparison } from "@/components/oracle/PoolComparison";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -85,15 +87,12 @@ function RangeBar({
   );
 }
 
-function formatLiquidity(liquidity: bigint | null): string {
-  if (!liquidity) return "—";
-  const n = Number(liquidity);
-  if (n >= 1e18) return `${(n / 1e18).toFixed(2)}E`;
-  if (n >= 1e15) return `${(n / 1e15).toFixed(2)}P`;
-  if (n >= 1e12) return `${(n / 1e12).toFixed(2)}T`;
-  if (n >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
-  if (n >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
-  return n.toLocaleString();
+function formatTvl(tvl: number | null): string {
+  if (tvl === null || tvl === 0) return "—";
+  if (tvl >= 1e9) return `$${(tvl / 1e9).toFixed(1)}B`;
+  if (tvl >= 1e6) return `$${(tvl / 1e6).toFixed(1)}M`;
+  if (tvl >= 1e3) return `$${(tvl / 1e3).toFixed(0)}K`;
+  return `$${tvl.toFixed(0)}`;
 }
 
 function PoolInfoSection({
@@ -114,6 +113,21 @@ function PoolInfoSection({
     token1Decimals: pair.token1.decimals,
     feeBps,
   });
+
+  // Fetch TVL in USD from backend subgraph API
+  const [tvlUsd, setTvlUsd] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const feeSolidity = feeBps * 100;
+    fetchPoolInfo(pair.token0.address, pair.token1.address, feeSolidity)
+      .then((info) => {
+        if (!cancelled) setTvlUsd(info.tvl_usd);
+      })
+      .catch(() => {
+        if (!cancelled) setTvlUsd(null);
+      });
+    return () => { cancelled = true; };
+  }, [pair.token0.address, pair.token1.address, feeBps]);
 
   const fmtPrice = (n: number | null) => {
     if (n === null) return "—";
@@ -165,9 +179,9 @@ function PoolInfoSection({
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div>
-                <span className="text-muted-foreground">Liquidity: </span>
+                <span className="text-muted-foreground">TVL: </span>
                 <span className="font-mono tabular-nums">
-                  {formatLiquidity(pool.liquidity)}
+                  {formatTvl(tvlUsd)}
                 </span>
               </div>
               <div>

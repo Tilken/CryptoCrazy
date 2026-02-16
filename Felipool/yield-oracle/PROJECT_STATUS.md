@@ -1,8 +1,8 @@
 # YieldOracle - Project Status Report
 
-**Last Updated:** 2026-02-12
-**Phase:** 3 - Live Data + Portfolio
-**Status:** Phase 1-3 COMPLETE
+**Last Updated:** 2026-02-15
+**Phase:** 7 - Smart Fee Tier + Asymmetric Ranges
+**Status:** Phases 1-7 COMPLETE
 
 ---
 
@@ -14,191 +14,121 @@ A non-custodial DeFi interface that helps users build optimized Uniswap V3 liqui
 
 ---
 
-## What's Done
+## Completed Phases
 
-### Phase 1 - Scaffold & UX (COMPLETE)
-- [x] Next.js 16 + TypeScript + Tailwind CSS v4 + shadcn/ui
-- [x] wagmi + viem + RainbowKit for Arbitrum One
-- [x] Dark theme, Inter font, institutional aesthetic
-- [x] Home page with Hero section and feature cards
-- [x] Dashboard with wallet guard, configurator, oracle panel
-- [x] Build passing with zero errors
+### Phase 1 - Scaffold & UX ✅
+- Next.js 16 + TypeScript + Tailwind CSS v4 + shadcn/ui
+- wagmi v2 + viem v2 + RainbowKit for Arbitrum One
+- Dark theme, Inter font, institutional aesthetic
+- Home page with Hero section and feature cards
+- Dashboard with wallet guard
 
-### Phase 2 - Backend + Enhanced Oracle (COMPLETE)
+### Phase 2 - Backend + Enhanced Oracle ✅
+- **Monte Carlo Engine** — 10,000 GBM price path simulations with per-path realized volatility, in-range fraction tracking, and IL calculation
+- **Hurst Exponent** — Rescaled Range (R/S) analysis for trend/mean-reversion detection
+- **Uniswap V3 Math** — Price ↔ tick conversions, concentrated liquidity token amount calculations
+- **Oracle Endpoint** (`POST /api/oracle/compute`) — evaluates all 4 fee tiers, returns 15+ fields of actionable data
+- Frontend Oracle Panel with range bar, token allocation, fee recommendation, confidence intervals
 
-#### FastAPI Backend (`Felipool/backend/`)
-- [x] **Monte Carlo Engine** (`core/monte_carlo.py`)
-  - Geometric Brownian Motion (GBM) with 10,000 price path simulations
-  - Per-path realized volatility for fee income estimation
-  - In-range fraction tracking (fees only earned while price is in range)
-  - Impermanent Loss calculation from price divergence
-  - Net P&L = adjusted fee income + IL
-  - Returns: profit probability, annualized APY, 5th/50th/95th percentile returns
+### Phase 3 - Live Data + Portfolio + Custom Ranges ✅
+- **Live prices** via Bybit API (no API key needed) with 5-min cache
+- **Real volatility** from 30-day historical log returns
+- **Custom Range** — "Oracle Auto" vs "Custom Range" toggle with manual lower/upper inputs
+- **Market Overview** component with real-time token prices
+- **Portfolio page** (initially with mock positions)
 
-- [x] **Hurst Exponent** (`core/hurst.py`)
-  - Rescaled Range (R/S) analysis
-  - Log-log linear regression for H estimation
-  - H < 0.5 = mean-reverting (low IL risk, tight ranges work)
-  - H > 0.5 = trending (high IL risk, wider ranges needed)
+### Phase 4 - On-Chain Integration ✅
+- **ERC20 Approval Dance** — 3-step flow: Approve Token A → Approve Token B → Mint Position
+- **TransactionButton** component with step indicator, spinners, toast notifications via sonner
+- **Real transaction signing** through Rabby/MetaMask wallet on Arbitrum mainnet
 
-- [x] **Uniswap V3 Math** (`core/uniswap_math.py`)
-  - Price ↔ tick conversions with decimal adjustment
-  - Token amount calculation using sqrt-price math
-  - Concentrated liquidity position ratio from range position
+### Phase 5 - Pool Validation ✅
+- **On-chain pool verification** via Factory.getPool → Pool.slot0 → Pool.liquidity
+- Pool existence check blocks minting if pool doesn't exist
+- Displays: pool address (Arbiscan link), liquidity, pool price, current tick
+- Green/yellow status indicators (verified vs not found)
 
-- [x] **Oracle Endpoint** (`POST /api/oracle/compute`)
-  - Input: pair_index, capital_usd, risk_appetite (0-100)
-  - Range calculation: risk + volatility + hurst adjustments
-  - Evaluates all 4 fee tiers (0.01%, 0.05%, 0.3%, 1%)
-  - Selects optimal fee tier by highest expected APY
-  - Returns 15+ fields of actionable data
+### Phase 6 - On-Chain Portfolio + Multi-Pool + Position Management + UX ✅
+- **On-chain portfolio** — reads real positions via NonfungiblePositionManager (balanceOf → tokenOfOwnerByIndex → positions → getPool → slot0)
+- **Multi-pool comparison** — queries all 4 fee tiers with liquidity bars, "RECOMMENDED" badge, Arbiscan links
+- **Subgraph integration** — backend routes for TVL, volume, fee APR from Uniswap V3 Arbitrum subgraph
+- **Position management** — Collect Fees and Close Position actions with toast feedback
+- **Skeleton loading** states in OraclePanel
+- **Responsive mobile** layout (dashboard + portfolio)
+- **Error boundaries** with retry buttons on Dashboard and Portfolio
 
-- [x] **Price Data** (`utils/price_fetcher.py`)
-  - Mock prices for 7 tokens (WETH, USDC, USDT, LINK, ARB, WBTC, wstETH)
-  - Mock volatilities per pair
-  - Synthetic historical price generation for Hurst input
-
-#### Enhanced Oracle Panel (Frontend)
-- [x] **Network badge** — Shows "Arbitrum One" with chain ID
-- [x] **Price Range bar** — Visual: lower ← current → upper with green indicator
-- [x] **Token allocation** — "0.1676 WETH ($469) + 530.71 USDC ($530)"
-- [x] **Fee tier recommendation** — "1%" with alternatives shown
-- [x] **Confidence interval** — CI: [0.9%, 4.7%] from Monte Carlo
-- [x] **Simulation metadata** — "10,000 simulations"
-- [x] **Error state** — Shows error message + "make sure backend is running"
-- [x] **Smart price formatting** — Adapts decimals based on magnitude
-
-#### Frontend → Backend Integration
-- [x] `services/api.ts` — HTTP client with typed request/response
-- [x] `usePoolData.ts` — Async hook calling real backend (replaced mock)
-- [x] Error handling and loading states
+### Phase 7 - Smart Fee Tier + Asymmetric Ranges + Fee Override ✅
+- **Liquidity-weighted fee ranking** — queries subgraph TVL for each tier, scores by `APY × (0.3 + 0.7 × normalized_liquidity)`. No more recommending 1% tier when 0.3% has 12x more liquidity
+- **Asymmetric price ranges** — uses Hurst exponent + recent price trend to skew ranges:
+  - H < 0.45 (mean-reverting): symmetric 50/50
+  - H > 0.55 + trending UP: -35% / +65% (tighter below, wider above)
+  - H > 0.55 + trending DOWN: -65% / +35% (wider below, tighter above)
+  - Random walk: slight 40/60 or 60/40 skew
+- **Fee tier manual override** — "Oracle Auto" (liquidity-weighted) vs "Choose Tier" with 4 clickable options (0.01%, 0.05%, 0.3%, 1%)
 
 ---
 
-## Example Oracle Output (WETH/USDC, $1000, Risk 50%)
-
-```json
-{
-  "profit_probability": 97.8,
-  "estimated_apy": 44.3,
-  "impermanent_loss_risk": "High",
-  "hurst_exponent": 0.763,
-  "price_range": {
-    "lower_price": 2119.78,
-    "upper_price": 3480.22,
-    "current_price": 2800.00,
-    "range_percent": 48.6
-  },
-  "recommended_fee_tier": "1%",
-  "token_amounts": {
-    "0.1676 WETH": "$469.29",
-    "530.71 USDC": "$530.71"
-  },
-  "network": "Arbitrum One",
-  "simulation_runs": 10000,
-  "confidence_interval": [0.9, 4.7]
-}
-```
-
----
-
-### Phase 3 - Live Data + Portfolio + Custom Ranges (COMPLETE)
-
-#### Live Price Integration (Bybit API)
-- [x] **Real-time prices** via Bybit `/v5/market/tickers` (no API key needed)
-- [x] **Historical OHLCV** via Bybit `/v5/market/kline` (daily candles)
-- [x] **Real volatility** calculated from 30-day historical log returns
-- [x] **Price cache** with 5-min TTL (current) and 15-min TTL (history) to avoid rate limits
-- [x] **Fallback system** — uses cached/hardcoded prices if Bybit is unreachable
-- [x] **Tokens supported**: WETH, WBTC, LINK, ARB, wstETH (via ETH*1.16 ratio)
-
-#### Custom Range Support
-- [x] **"Oracle Auto" vs "Custom Range" toggle** in Configurator
-- [x] **Manual lower/upper price inputs** with validation
-- [x] **Pre-fill from Oracle** — click to adopt Oracle's suggestion as starting point
-- [x] **Backend accepts** `custom_lower_price` / `custom_upper_price` optional params
-- [x] **Monte Carlo re-runs** with user-defined range for custom simulation
-
-#### Live Market Dashboard
-- [x] **MarketOverview component** showing real-time prices (refreshes every 60s)
-- [x] **`GET /api/prices/live`** endpoint returning all token prices
-- [x] **Source badge** showing "via Bybit"
-
-#### Portfolio Page (`/portfolio`)
-- [x] **Wallet-gated** portfolio view
-- [x] **Summary stats** — Total Value, Avg PnL, In-Range count
-- [x] **Position cards** with range bar, token amounts, PnL, in/out-of-range status
-- [x] **Mock positions** using live prices (on-chain reading in Phase 4)
-- [x] **Navigation active** — Portfolio link in Navbar now works
-
----
-
-## Known Issues / Current Limitations
-
-1. **Simplified Fee Model** — Fee income uses volatility proxy. Need actual pool volume/TVL data
-2. **No Pool Addresses** — Fee tier recommendation doesn't check if pool exists on-chain
-3. **"Build Pool Transaction" disabled** — No smart contract interaction yet (Phase 4)
-4. **Portfolio positions are mock** — Using simulated positions with live prices. On-chain NFT reading needed
-5. **wstETH ratio hardcoded** — Using fixed 1.16x ratio vs ETH, should fetch dynamically
-
----
-
-## How to Run
-
-### Backend (Terminal 1)
-```bash
-cd Felipool/backend
-pip install -r requirements.txt
-cd api
-python app.py
-# Runs on http://localhost:8001
-```
-Or double-click `Felipool/backend/run_api.bat`
-
-### Frontend (Terminal 2)
-```bash
-cd Felipool/yield-oracle
-npm run dev
-# Runs on http://localhost:3000
-```
-Or double-click `Felipool/yield-oracle/start.bat`
-
----
-
-## Project Structure
+## Architecture
 
 ```
 Felipool/
-├── yield-oracle/              # Next.js Frontend
+├── yield-oracle/                  # Next.js 16 Frontend
 │   ├── src/
-│   │   ├── app/               # Pages (Home, Dashboard, Portfolio)
-│   │   ├── components/
-│   │   │   ├── ui/            # shadcn/ui
-│   │   │   ├── web3/          # ConnectButton, WalletGuard
-│   │   │   ├── oracle/        # Configurator, OraclePanel, MarketOverview
-│   │   │   └── layout/        # Navbar
-│   │   ├── config/            # wagmi, providers
-│   │   ├── hooks/             # usePoolData
-│   │   ├── services/          # api.ts (backend client)
-│   │   └── utils/             # constants, formatters
-│   └── start.bat
+│   │   ├── app/                   # 3 Pages: Home, Dashboard, Portfolio
+│   │   ├── components/            # 17 components
+│   │   │   ├── ui/                # 8 shadcn/ui components
+│   │   │   ├── oracle/            # Configurator, OraclePanel, MarketOverview, PoolComparison
+│   │   │   ├── web3/              # TransactionButton, WalletGuard, ConnectButton
+│   │   │   ├── layout/            # Navbar
+│   │   │   └── ErrorBoundary.tsx
+│   │   ├── hooks/                 # 7 hooks (usePoolData, usePoolInfo, useMultiPool,
+│   │   │                          #   usePositions, useMintPosition, useManagePosition,
+│   │   │                          #   useCollectFees/useRemoveLiquidity)
+│   │   ├── services/api.ts        # Typed HTTP client
+│   │   ├── lib/abis.ts            # Factory, Pool, PositionManager, ERC20 ABIs
+│   │   └── utils/constants.ts     # 7 tokens, 6 pairs, Uniswap addresses
+│   └── package.json
 │
-└── backend/                   # FastAPI Backend
+└── backend/                       # FastAPI Backend (Python)
     ├── api/
-    │   ├── app.py             # FastAPI app (port 8001)
+    │   ├── app.py                 # Server (port 8001) + 3 routers
     │   └── routes/
-    │       ├── oracle.py      # POST /api/oracle/compute
-    │       └── prices.py      # GET /api/prices/live
+    │       ├── oracle.py          # POST /api/oracle/compute
+    │       ├── prices.py          # GET /api/prices/live
+    │       └── pools.py           # GET /api/pools/info, /api/pools/day-data + get_pool_tvl()
     ├── core/
-    │   ├── models.py          # Pydantic schemas
-    │   ├── monte_carlo.py     # GBM simulation engine
-    │   ├── hurst.py           # R/S analysis
-    │   └── uniswap_math.py    # Tick/price/token math
-    ├── utils/
-    │   └── price_fetcher.py   # Bybit API (live + historical)
-    ├── requirements.txt
-    └── run_api.bat
+    │   ├── monte_carlo.py         # GBM engine
+    │   ├── hurst.py               # R/S analysis
+    │   ├── uniswap_math.py        # Tick/price math
+    │   └── models.py              # Pydantic schemas
+    ├── utils/price_fetcher.py     # Bybit API + caching
+    └── requirements.txt
 ```
+
+### Data Flow
+```
+User → Configurator → usePoolData → POST /api/oracle/compute → Monte Carlo + Hurst + Subgraph TVL
+                                                               ↓
+User ← OraclePanel ← OracleResult (profit %, APY, range, fee tier, token amounts)
+                                                               ↓
+User → TransactionButton → ERC20 approve × 2 → NonfungiblePositionManager.mint()
+                                                               ↓
+User → Portfolio → usePositions → NonfungiblePositionManager (on-chain reads)
+                → useCollectFees → collect()
+                → useRemoveLiquidity → decreaseLiquidity()
+```
+
+---
+
+## API Endpoints
+
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `/health` | GET | Health check |
+| `/api/oracle/compute` | POST | Monte Carlo + Hurst + fee tier ranking |
+| `/api/prices/live` | GET | Real-time token prices (Bybit) |
+| `/api/pools/info` | GET | Pool TVL, volume, fee APR (Subgraph) |
+| `/api/pools/day-data` | GET | Daily pool metrics (Subgraph) |
 
 ---
 
@@ -217,29 +147,92 @@ Felipool/
 | Simulation | Monte Carlo (GBM) | Custom |
 | Analysis | Hurst Exponent (R/S) | Custom |
 | Prices | Bybit Public API | v5 |
-| HTTP Client | aiohttp | 3.9+ |
+| Pool Data | Uniswap V3 Subgraph | The Graph |
 
 ---
 
-## Next Steps (Phase 4: On-Chain Integration)
+## How to Run
 
-### Priority 1 — Transaction Builder
-- [ ] Build Uniswap V3 `mint()` transaction via viem
-- [ ] Token approval flow (ERC20 approve)
-- [ ] Transaction preview with gas estimation
-- [ ] Enable "Build Pool Transaction" button
+### Backend (Terminal 1)
+```bash
+cd Felipool/backend
+pip install -r requirements.txt
+cd api
+python app.py
+# Runs on http://localhost:8001
+```
 
-### Priority 2 — On-Chain Portfolio
-- [ ] Read user's Uniswap V3 NFT positions via Position Manager contract
-- [ ] Replace mock positions with real on-chain data
-- [ ] Display unclaimed fees
+### Frontend (Terminal 2)
+```bash
+cd Felipool/yield-oracle
+npm install
+npm run dev
+# Runs on http://localhost:3000
+```
 
-### Priority 3 — Uniswap Subgraph
-- [ ] Query Uniswap V3 subgraph for pool data (TVL, volume, existing ticks)
-- [ ] Verify pool exists for recommended fee tier
-- [ ] Use actual volume data for fee income estimation
+---
 
-### Priority 4 — Advanced Features
-- [ ] Rebalance suggestions based on oracle
-- [ ] Position alerts (out-of-range notifications)
-- [ ] Multi-position strategy builder
+## Critical Improvements Needed
+
+### 1. Fee Model Accuracy (HIGH)
+**Problem:** Fee income estimation uses a simplified volatility proxy (`daily_turnover = 0.08 + realized_vol * 2`). This doesn't account for actual pool volume or LP concentration.
+**Impact:** APY estimates could be 2-5x off from reality.
+**Solution:** Integrate actual 24h volume from subgraph `poolDayDatas` into fee income calculation. We already have the `/api/pools/day-data` endpoint — just need to pipe it into the Monte Carlo engine.
+
+### 2. Slippage & Price Impact (HIGH)
+**Problem:** Token amounts are calculated at the exact current price. No slippage tolerance, no price impact estimation for large positions.
+**Impact:** Real transactions could fail or execute at worse prices.
+**Solution:** Add slippage parameter to TransactionButton (0.5% default), calculate minimum output amounts for `amount0Min`/`amount1Min` in mint params.
+
+### 3. wstETH Ratio Hardcoded (MEDIUM)
+**Problem:** wstETH price is calculated as `ETH × 1.16` hardcoded ratio.
+**Impact:** Incorrect pricing for wstETH/WETH pair as the ratio changes over time.
+**Solution:** Fetch real wstETH/ETH ratio from Lido or on-chain `stETH.getPooledEthByShares()`.
+
+### 4. No Tests (MEDIUM)
+**Problem:** Zero test coverage across frontend and backend.
+**Impact:** Regressions can't be caught automatically; risky for financial calculations.
+**Solution:** Priority tests — (1) Monte Carlo edge cases, (2) Uniswap math tick/price conversions, (3) fee tier ranking logic, (4) API integration tests.
+
+### 5. Subgraph Rate Limits (MEDIUM)
+**Problem:** Every Oracle compute makes 4 parallel subgraph queries (one per fee tier). No API key configured for The Graph.
+**Impact:** Will get rate-limited under heavy usage. Primary subgraph URL may require an API key.
+**Solution:** Add The Graph API key, implement caching for TVL data (5-min TTL like prices).
+
+### 6. No Gas Estimation (LOW)
+**Problem:** TransactionButton doesn't show expected gas cost before signing.
+**Impact:** Users don't know the cost before confirming in wallet.
+**Solution:** Use `estimateGas` from viem before initiating approval/mint steps.
+
+---
+
+## Next Steps
+
+### Phase 8 — Accurate Fee Model + Backtesting
+- [ ] Pipe real 24h pool volume into Monte Carlo fee income model
+- [ ] Replace volatility-proxy turnover with actual `feesUSD / tvlUSD` from subgraph
+- [ ] Add historical backtesting: "if you deployed this range X days ago, your P&L would be..."
+- [ ] Show historical fee yield chart per pool
+
+### Phase 9 — Rebalance Engine
+- [ ] Detect when positions are out of range
+- [ ] Calculate optimal new range based on current market regime
+- [ ] Estimate cost of rebalance (gas + IL from removing/re-adding)
+- [ ] One-click rebalance: close old position → open new one
+
+### Phase 10 — Alerts & Monitoring
+- [ ] Email/Telegram alerts when position goes out of range
+- [ ] Daily P&L summary notifications
+- [ ] Price movement alerts relative to position range
+
+### Phase 11 — Multi-Position Strategy
+- [ ] Allocate capital across multiple ranges (barbell, ladder strategies)
+- [ ] Portfolio-level risk metrics (total IL exposure, diversification score)
+- [ ] Automated rebalancing rules
+
+### Phase 12 — Production Readiness
+- [ ] Testnet mode (Arbitrum Sepolia) for safe testing
+- [ ] Comprehensive test suite (backend + frontend)
+- [ ] Error tracking (Sentry)
+- [ ] Analytics dashboard for usage metrics
+- [ ] Deploy to Vercel (frontend) + Railway/Fly.io (backend)

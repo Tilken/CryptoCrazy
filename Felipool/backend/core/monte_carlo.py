@@ -50,14 +50,21 @@ def calculate_lp_pnl(
     capital_usd: float,
     fee_tier_bps: int,
     initial_price: float,
+    daily_fee_yield: float | None = None,
+    pool_tvl_usd: float = 0.0,
 ) -> dict:
     """
     Estimate LP P&L across all simulated paths.
 
     Model:
     1. Impermanent Loss from price divergence
-    2. Fee income from pool activity (simplified: proportional to volatility)
+    2. Fee income from real pool data (daily_fee_yield) or fallback proxy
     3. Net P&L = fees - IL
+
+    Args:
+        daily_fee_yield: Real daily fee yield (feesUSD / tvlUSD) from subgraph.
+                         If None, falls back to a conservative volatility-based proxy.
+        pool_tvl_usd: Pool TVL in USD, used for concentration boost calculation.
 
     Returns dict with profit_probability, expected_apy, percentiles.
     """
@@ -70,20 +77,35 @@ def calculate_lp_pnl(
     il_factor = 2 * np.sqrt(price_ratio) / (1 + price_ratio) - 1
     il_loss = capital_usd * il_factor  # negative values = loss
 
-    # --- Fee Income (simplified) ---
-    # Realized volatility along each path drives volume
-    daily_returns = np.diff(
-        np.column_stack([np.full(price_paths.shape[0], initial_price), price_paths]),
-        axis=1,
-    ) / np.column_stack([np.full(price_paths.shape[0], initial_price), price_paths[:, :-1]])
+    # --- Fee Income ---
+    if daily_fee_yield is not None and daily_fee_yield > 0:
+        # Real fee yield from subgraph: feesUSD / tvlUSD per day
+        # This already accounts for the actual volume in this specific pool.
+        #
+        # Concentration boost: concentrated LPs earn proportionally more than
+        # full-range LPs. Our range covers (upper-lower)/(price*4) of the
+        # typical full range, so fees are amplified.
+        range_width = (upper_price - lower_price) / initial_price
+        # A full-range LP covers roughly ±200% = 4x. Narrower range = higher yield.
+        # Clamp concentration boost between 1x and 10x to be conservative.
+        concentration_boost = min(max(4.0 / max(range_width, 0.4), 1.0), 10.0)
 
-    realized_vol = np.std(daily_returns, axis=1)  # per-path daily vol
+        # Daily fee income = capital * daily_yield * concentration_boost
+        base_daily_fee = capital_usd * daily_fee_yield * concentration_boost
+        fee_income = np.full(price_paths.shape[0], base_daily_fee * days)
+    else:
+        # Fallback: conservative volatility-based proxy
+        # Use a much more conservative estimate than before
+        daily_returns = np.diff(
+            np.column_stack([np.full(price_paths.shape[0], initial_price), price_paths]),
+            axis=1,
+        ) / np.column_stack([np.full(price_paths.shape[0], initial_price), price_paths[:, :-1]])
 
-    fee_rate = fee_tier_bps / 10_000
-    # Fee income scales with: capital * fee_rate * turnover * days
-    # Turnover proxy: realized_vol * sqrt(365) normalized
-    daily_turnover = 0.08 + realized_vol * 2  # 8-30% daily
-    fee_income = capital_usd * fee_rate * daily_turnover * days
+        realized_vol = np.std(daily_returns, axis=1)
+        fee_rate = fee_tier_bps / 10_000
+        # Conservative: low base turnover, small vol multiplier
+        daily_turnover = 0.02 + realized_vol * 0.5  # 2-5% daily (was 8-30%!)
+        fee_income = capital_usd * fee_rate * daily_turnover * days
 
     # --- In-range adjustment ---
     # Count fraction of days price stayed in range per path

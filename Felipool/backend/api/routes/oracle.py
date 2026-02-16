@@ -26,7 +26,7 @@ from utils.price_fetcher import (
     get_historical_volatility,
     get_historical_prices,
 )
-from routes.pools import get_pool_tvl
+from routes.pools import get_pool_stats
 
 router = APIRouter()
 
@@ -145,24 +145,29 @@ async def compute_oracle(request: OracleRequest):
         )
         paths = simulate_price_paths(sim)
 
-        # 5. Evaluate fee tiers with liquidity weighting
+        # 5. Evaluate fee tiers with REAL fee data from subgraph
         t0_addr = TOKEN_ADDRESSES.get(t0, "")
         t1_addr = TOKEN_ADDRESSES.get(t1, "")
 
-        # Fetch TVL for all tiers in parallel from subgraph
-        tvl_tasks = [
-            get_pool_tvl(t0_addr, t1_addr, ft["fee_solidity"])
+        # Fetch pool stats (TVL + daily fee yield) for all tiers in parallel
+        stats_tasks = [
+            get_pool_stats(t0_addr, t1_addr, ft["fee_solidity"])
             for ft in FEE_TIERS
         ]
-        tvl_results = await asyncio.gather(*tvl_tasks, return_exceptions=True)
+        stats_results = await asyncio.gather(*stats_tasks, return_exceptions=True)
 
         tier_results = []
         for i, ft in enumerate(FEE_TIERS):
+            stats = stats_results[i] if not isinstance(stats_results[i], Exception) else {}
+            tvl = stats.get("tvl_usd", 0.0) if isinstance(stats, dict) else 0.0
+            daily_fee_yield = stats.get("daily_fee_yield", 0.0) if isinstance(stats, dict) else 0.0
+
             pnl = calculate_lp_pnl(
                 paths, lower_price, upper_price,
                 request.capital_usd, ft["fee_bps"], current_price,
+                daily_fee_yield=daily_fee_yield if tvl > 0 else None,
+                pool_tvl_usd=tvl,
             )
-            tvl = tvl_results[i] if not isinstance(tvl_results[i], Exception) else 0.0
             tier_results.append({**ft, **pnl, "tvl_usd": tvl})
 
         # Fee tier override: user forces a specific tier
