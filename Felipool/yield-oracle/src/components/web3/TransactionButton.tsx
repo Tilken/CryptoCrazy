@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/button";
-import { useTokenApproval, ApprovalState } from "@/hooks/useTokenApproval";
+import { useTokenApproval } from "@/hooks/useTokenApproval";
 import { useMintPosition, MintPositionParams } from "@/hooks/useMintPosition";
+import { useMintGasEstimate } from "@/hooks/useMintGasEstimate";
 import { UNISWAP } from "@/utils/constants";
 import { parseTokenAmount } from "@/lib/uniswap-math";
 import { toast } from "sonner";
@@ -64,6 +65,12 @@ export function TransactionButton({
 
   const isBusy =
     approval0.isApproving || approval1.isApproving || isMinting;
+
+  // Gas estimate for mint step
+  const { gas: estGas } = useMintGasEstimate(
+    step === "mint" ? mintParams : null,
+    step === "mint" && !isBusy
+  );
 
   // Toast notifications
   useEffect(() => {
@@ -204,6 +211,13 @@ export function TransactionButton({
         )}
         {getLabel()}
       </Button>
+
+      {/* Gas estimate when on mint step */}
+      {step === "mint" && estGas && (
+        <p className="text-[11px] text-muted-foreground text-center">
+          Est. gas: ~{Number(estGas).toLocaleString()} units
+        </p>
+      )}
     </div>
   );
 }

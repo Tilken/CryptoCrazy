@@ -1,8 +1,10 @@
 # YieldOracle - Project Status Report
 
 **Last Updated:** 2026-02-15
-**Phase:** 7 - Smart Fee Tier + Asymmetric Ranges
-**Status:** Phases 1-7 COMPLETE
+**Phase:** 8 - Quick Wins & Robustness (COMPLETE)
+**Status:** Phases 1-8 COMPLETE | Phase 9 Next
+
+See [ROADMAP.md](../ROADMAP.md) for phased plan.
 
 ---
 
@@ -208,7 +210,13 @@ npm run dev
 
 ## Next Steps
 
-### Phase 8 — Accurate Fee Model + Backtesting
+### Phase 8 — Quick Wins & Robustness (DONE)
+- [x] Slippage configurable in Configurator UI (0.5% default)
+- [x] Gas estimation in TransactionButton before signing
+- [x] TVL cache (5-min TTL) in backend to reduce subgraph load
+- [ ] The Graph API key for rate limit avoidance (optional)
+
+### Phase 9 — Accurate Fee Model + Backtesting
 - [ ] Pipe real 24h pool volume into Monte Carlo fee income model
 - [ ] Replace volatility-proxy turnover with actual `feesUSD / tvlUSD` from subgraph
 - [ ] Add historical backtesting: "if you deployed this range X days ago, your P&L would be..."

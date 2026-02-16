@@ -1,9 +1,24 @@
 """Pool data via Uniswap V3 Subgraph (Arbitrum)"""
 
+import time
 import aiohttp
 from fastapi import APIRouter, Query
 
 router = APIRouter()
+
+# Cache for pool stats and TVL (5-min TTL to reduce subgraph load)
+_pool_stats_cache: dict[str, tuple[dict, float]] = {}
+_pool_tvl_cache: dict[str, tuple[float, float]] = {}
+CACHE_TTL = 300  # 5 minutes
+
+
+def _cache_key(t0: str, t1: str, fee: int) -> str:
+    return f"{t0}_{t1}_{fee}"
+
+
+def _cache_valid(ts: float) -> bool:
+    return (time.time() - ts) < CACHE_TTL
+
 
 # Uniswap V3 Subgraph on The Graph (decentralized network)
 SUBGRAPH_URL = "https://gateway.thegraph.com/api/subgraphs/id/5zvR82QoaXYFyDEKLZ9t6v9adgnptxYpKpSbxtgVENFV"
@@ -33,9 +48,15 @@ async def get_pool_stats(token0_address: str, token1_address: str, fee: int) -> 
     """Get pool TVL, volume, and daily fee yield from the subgraph.
 
     Returns dict with: tvl_usd, volume_usd, daily_fee_yield (feesUSD/tvlUSD avg over 7d).
+    Uses 5-min cache to reduce subgraph load.
     """
     t0 = token0_address.lower()
     t1 = token1_address.lower()
+    key = _cache_key(t0, t1, fee)
+    if key in _pool_stats_cache:
+        cached, ts = _pool_stats_cache[key]
+        if _cache_valid(ts):
+            return cached
 
     # First get the pool address and TVL
     pool_query = f"""
@@ -94,23 +115,28 @@ async def get_pool_stats(token0_address: str, token1_address: str, fee: int) -> 
         if yields:
             daily_fee_yield = sum(yields) / len(yields)
 
-    return {
+    result = {
         "tvl_usd": tvl,
         "volume_usd": volume,
         "daily_fee_yield": daily_fee_yield,
     }
+    _pool_stats_cache[key] = (result, time.time())
+    return result
 
 
 async def get_pool_tvl(token0_address: str, token1_address: str, fee: int) -> float:
     """Get TVL (USD) for a specific pool. Returns 0 if pool not found.
 
-    Args:
-        token0_address: Token address (checksummed or lowercase)
-        token1_address: Token address (checksummed or lowercase)
-        fee: Uniswap V3 fee value (100, 500, 3000, 10000)
+    Uses 5-min cache to reduce subgraph load.
     """
     t0 = token0_address.lower()
     t1 = token1_address.lower()
+    key = _cache_key(t0, t1, fee)
+    if key in _pool_tvl_cache:
+        cached, ts = _pool_tvl_cache[key]
+        if _cache_valid(ts):
+            return cached
+
     query = f"""
     {{
       pools(
@@ -129,8 +155,11 @@ async def get_pool_tvl(token0_address: str, token1_address: str, fee: int) -> fl
     """
     data = await _query_subgraph(query)
     if not data or not data.get("pools") or len(data["pools"]) == 0:
-        return 0.0
-    return float(data["pools"][0].get("totalValueLockedUSD", 0))
+        tvl = 0.0
+    else:
+        tvl = float(data["pools"][0].get("totalValueLockedUSD", 0))
+    _pool_tvl_cache[key] = (tvl, time.time())
+    return tvl
 
 
 @router.get("/info")

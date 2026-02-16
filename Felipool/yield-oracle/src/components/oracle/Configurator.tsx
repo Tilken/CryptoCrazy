@@ -67,6 +67,7 @@ export function Configurator({
   const [rangeMode, setRangeMode] = useState<"oracle" | "custom">("oracle");
   const [customLower, setCustomLower] = useState("");
   const [customUpper, setCustomUpper] = useState("");
+  const [slippageBps, setSlippageBps] = useState(50); // 0.5% default
 
   const risk = getRiskLabel(riskAppetite[0]);
   const selectedPair = PAIRS[pairIndex];
@@ -84,8 +85,9 @@ export function Configurator({
       upperPrice: lastResult.price_range.upper_price,
       amount0: lastResult.token_amounts.token0_amount,
       amount1: lastResult.token_amounts.token1_amount,
+      slippageBps,
     };
-  }, [lastResult, selectedPair]);
+  }, [lastResult, selectedPair, slippageBps]);
 
   // Pool validation for TransactionButton guard
   const poolInfo = usePoolInfo({
@@ -378,6 +380,37 @@ export function Configurator({
               ? "Simulate Custom Range"
               : "Compute Oracle"}
         </Button>
+
+        {/* Slippage (shown when mint available) */}
+        {mintParams && (
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-muted-foreground">
+              Slippage tolerance
+            </label>
+            <div className="flex gap-2 flex-wrap">
+              {[
+                { bps: 10, label: "0.1%" },
+                { bps: 50, label: "0.5%" },
+                { bps: 100, label: "1%" },
+                { bps: 200, label: "2%" },
+                { bps: 500, label: "5%" },
+              ].map((opt) => (
+                <button
+                  key={opt.bps}
+                  type="button"
+                  onClick={() => setSlippageBps(opt.bps)}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                    slippageBps === opt.bps
+                      ? "bg-indigo-600/20 border-indigo-500/50 text-indigo-400"
+                      : "bg-transparent border-border/50 text-muted-foreground hover:border-border"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Build Transaction Button */}
         {mintParams ? (
