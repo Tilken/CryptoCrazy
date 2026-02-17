@@ -6,7 +6,7 @@ import axios from 'axios';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 
-// Create axios instance
+// Create axios instance (default timeout 30s)
 const apiClient = axios.create({
   baseURL: `${API_BASE_URL}/api/v1`,
   timeout: 30000,
@@ -15,37 +15,47 @@ const apiClient = axios.create({
   },
 });
 
-// Request interceptor
-apiClient.interceptors.request.use(
-  (config) => {
-    // Add auth token if exists
-    const token = localStorage.getItem('auth_token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
+// Long-running client for endpoints that may take minutes (data downloads, evolution start)
+const longClient = axios.create({
+  baseURL: `${API_BASE_URL}/api/v1`,
+  timeout: 300000, // 5 minutes
+  headers: {
+    'Content-Type': 'application/json',
   },
-  (error) => Promise.reject(error),
-);
+});
 
-// Response interceptor
-apiClient.interceptors.response.use(
-  (response) => response.data,
-  (error) => {
-    if (error.response) {
-      // Server responded with error
-      console.error('API Error:', error.response.data);
-      return Promise.reject(error.response.data);
-    } else if (error.request) {
-      // No response received
-      console.error('Network Error:', error.request);
-      return Promise.reject({ detail: 'Network error. Please check your connection.' });
-    } else {
-      console.error('Error:', error.message);
-      return Promise.reject({ detail: error.message });
-    }
-  },
-);
+// Shared interceptor setup for both clients
+const setupInterceptors = (client) => {
+  client.interceptors.request.use(
+    (config) => {
+      const token = localStorage.getItem('auth_token');
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+      return config;
+    },
+    (error) => Promise.reject(error),
+  );
+
+  client.interceptors.response.use(
+    (response) => response.data,
+    (error) => {
+      if (error.response) {
+        console.error('API Error:', error.response.data);
+        return Promise.reject(error.response.data);
+      } else if (error.request) {
+        console.error('Network Error:', error.request);
+        return Promise.reject({ detail: 'Network error. Please check your connection.' });
+      } else {
+        console.error('Error:', error.message);
+        return Promise.reject({ detail: error.message });
+      }
+    },
+  );
+};
+
+setupInterceptors(apiClient);
+setupInterceptors(longClient);
 
 // API methods
 export const api = {
@@ -68,13 +78,17 @@ export const api = {
       apiClient.post('/cache/get', { symbol, interval, days }),
 
     downloadAndCache: (symbol, interval, days) =>
-      apiClient.post('/cache/download', { symbol, interval, days }),
+      longClient.post('/cache/download', { symbol, interval, days }),
+
+    /** Baixa 1m e constrói 5m, 15m, 1h, 4h, 1d por resample (recomendado). */
+    download1mBuild: (payload) =>
+      longClient.post('/cache/download-1m-build', payload),
   },
 
   // Evolution endpoints
   evolution: {
     start: (config) =>
-      apiClient.post('/evolution/start', config),
+      longClient.post('/evolution/start', config),
 
     getStatus: (taskId) =>
       apiClient.get(`/evolution/status/${taskId}`),
@@ -86,19 +100,39 @@ export const api = {
   // Backtest endpoints
   backtest: {
     run: (strategyId, config) =>
-      apiClient.post('/backtest/run', { strategy_id: strategyId, ...config }),
+      longClient.post('/backtest/run', { strategy_id: strategyId, ...config }),
 
     getResults: (backtestId) =>
       apiClient.get(`/backtest/results/${backtestId}`),
+
+    listStrategies: () =>
+      apiClient.get('/backtest/strategies').catch(() => []),
   },
 
   // Portfolio endpoints
   portfolio: {
-    optimize: (strategies, config) =>
-      apiClient.post('/portfolio/optimize', { strategies, ...config }),
+    /** Optimize portfolio. Body: { strategy_ids: number[], method?, name?, ... } */
+    optimize: (body) =>
+      apiClient.post('/portfolio/optimize', {
+        strategy_ids: Array.isArray(body?.strategy_ids) ? body.strategy_ids : [],
+        ...body,
+      }),
 
     getPerformance: (portfolioId) =>
       apiClient.get(`/portfolio/performance/${portfolioId}`),
+
+    listMethods: () =>
+      apiClient.get('/portfolio/methods').catch(() => ({ methods: [] })),
+
+    /** List saved strategies (from evolution) for portfolio composition */
+    listStrategies: (params) =>
+      apiClient.get('/portfolio/strategies', { params }).catch(() => ({ strategies: [] })),
+  },
+
+  // Validation endpoints
+  validation: {
+    walkForward: (body) =>
+      longClient.post('/validation/walk-forward', body),
   },
 
   // Cache endpoints (raw axios needed for DataManager)
@@ -109,16 +143,25 @@ export const api = {
 
 // Backwards-compatible named helpers (usados em alguns componentes antigos)
 export const runBacktest = (body) => {
-  const { strategy_id, ...rest } = body || {};
-  return api.backtest.run(strategy_id, rest);
+  const b = body || {};
+  const id = b.strategy_id ?? b.strategy ?? 'sma_cross';
+  const { strategy_id, strategy, ...rest } = b;
+  return api.backtest.run(id, rest);
 };
 
 export const optimizePortfolio = (body) => {
-  return api.portfolio.optimize(body.strategies, body);
+  const b = body || {};
+  const ids = b.strategy_ids ?? b.strategies ?? [];
+  const strategy_ids = Array.isArray(ids) ? ids.map((x) => (typeof x === 'number' ? x : parseInt(String(x).trim(), 10))).filter((n) => !Number.isNaN(n)) : [];
+  return api.portfolio.optimize({ ...b, strategy_ids });
 };
 
+export const listStrategies = () => api.backtest.listStrategies();
+export const listOptimizationMethods = () => api.portfolio.listMethods();
+
+/** Health is at root, not under /api/v1 */
 export const healthCheck = () => {
-  return apiClient.get('/health');
+  return axios.get(`${API_BASE_URL}/health`).then((res) => res.data);
 };
 
 export default api;

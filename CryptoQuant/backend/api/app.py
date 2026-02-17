@@ -19,7 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 sys.path.insert(0, str(Path(__file__).parent))
 
-from routes import data, evolution, backtest, portfolio, data_cache, analytics
+from routes import data, evolution, backtest, portfolio, data_cache, analytics, validation
 from websocket.events import ws_manager
 from database import init_db
 
@@ -62,6 +62,7 @@ app.include_router(data_cache.router, prefix="/api/v1/cache", tags=["Data Cache"
 app.include_router(evolution.router, prefix="/api/v1/evolution", tags=["Evolution"])
 app.include_router(backtest.router, prefix="/api/v1/backtest", tags=["Backtest"])
 app.include_router(portfolio.router, prefix="/api/v1/portfolio", tags=["Portfolio"])
+app.include_router(validation.router, prefix="/api/v1/validation", tags=["Validation"])
 app.include_router(analytics.router, prefix="/api/v1", tags=["Analytics"])
 
 # Import live router after app is created to avoid circular imports

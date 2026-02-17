@@ -77,6 +77,12 @@ class EvolutionConfig:
     # Regime detection (HMM) - penaliza estratégias incompatíveis com regime atual
     use_regime_filter: bool = False
 
+    # Fitness formula: "sharpe_simple" (só Sharpe + bônus/penalidade) ou "sharpe_with_dd" (0.7*Sharpe + 0.3*(1-|DD|))
+    fitness_formula: str = "sharpe_simple"
+
+    # Data quality: maior gap de dados aceitável (em horas) para rejeitar datasets ruins
+    max_allowed_data_gap_hours: float = 96.0
+
 
 @dataclass
 class EvolutionResult:
@@ -172,6 +178,20 @@ class GeneticEvolver:
         if filter_config.get('use_physics', True):
             self.filter_chain.add_filter(FilterType.PHYSICS_HURST)
             self.filter_chain.add_filter(FilterType.PHYSICS_ENTROPY)
+
+        # Filtro de qualidade de dados (usa timestamps dos candles)
+        max_gap_hours = filter_config.get('max_allowed_data_gap_hours')
+        if max_gap_hours is not None:
+            try:
+                max_gap_hours_val = float(max_gap_hours)
+            except (TypeError, ValueError):
+                max_gap_hours_val = None
+
+            if max_gap_hours_val is not None and max_gap_hours_val > 0:
+                self.filter_chain.add_filter(
+                    FilterType.DATA_QUALITY_CHECK,
+                    {'max_allowed_data_gap_hours': max_gap_hours_val}
+                )
     
     def split_data(
         self,
@@ -310,7 +330,8 @@ class GeneticEvolver:
                     best_strategy = compile_to_numba(best_individual, self.pset)
                     test_fitness_value = fast_evaluate_fitness(
                         best_strategy, test_data, test_prices,
-                        exit_mode=exit_mode, min_trades=min_trades, fees=0.0005
+                        exit_mode=exit_mode, min_trades=min_trades, fees=0.0005,
+                        fitness_formula=self.config.fitness_formula,
                     )
                     test_fitness_history.append(float(test_fitness_value))
                     if best_test_fitness is None or test_fitness_value > best_test_fitness:
@@ -453,7 +474,8 @@ class GeneticEvolver:
                     prices=train_prices,
                     exit_mode=exit_mode,
                     min_trades=min_trades,
-                    fees=0.0005
+                    fees=0.0005,
+                    fitness_formula=self.config.fitness_formula,
                 )
                 if regime_detector is not None and train_returns_for_regime is not None and len(train_returns_for_regime) > 0:
                     try:
@@ -542,7 +564,8 @@ class GeneticEvolver:
                         prices=test_prices,
                         exit_mode=exit_mode,
                         min_trades=min_trades,
-                        fees=0.0005
+                        fees=0.0005,
+                        fitness_formula=self.config.fitness_formula,
                     )
                     test_fitness = (test_fitness_value,)
                     # Garante que test_fitness é escalar (é uma tupla do DEAP)

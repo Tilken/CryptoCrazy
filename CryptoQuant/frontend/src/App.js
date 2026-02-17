@@ -40,7 +40,7 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <Router>
-        <div className="flex h-screen bg-gray-50">
+        <div className="flex h-screen bg-background">
           {/* Sidebar */}
           <Sidebar />
 

@@ -56,7 +56,7 @@ def main():
     # Avalia estratégias semente
     print("\n[2] Avaliando estrategias semente...")
     
-    from CryptoQuant.evolution.seed_strategies import (
+    from CryptoQuant.deletados.seed_strategies import (
         get_all_seed_strategies,
         evaluate_seed_strategies,
         print_seed_strategy_report

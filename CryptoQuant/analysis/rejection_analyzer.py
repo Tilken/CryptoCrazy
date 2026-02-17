@@ -26,16 +26,25 @@ class RejectionReason:
     genome_features: Dict[str, Any]
 
 
+def _default_rejection_log_dir() -> Path:
+    """Diretório fixo para log de rejeições: CryptoQuant/logs/rejections (independente do cwd)."""
+    # rejection_analyzer.py está em CryptoQuant/analysis/rejection_analyzer.py
+    base = Path(__file__).resolve().parent.parent  # CryptoQuant
+    return base / "logs" / "rejections"
+
+
 class RejectionAnalyzer:
     """
-    Analisa padrões em estratégias rejeitadas usando ML
+    Analisa padrões em estratégias rejeitadas usando ML.
+    Arquivos de log: CryptoQuant/logs/rejections/rejections_YYYYMMDD.jsonl
     """
 
-    def __init__(self, log_dir: str = "logs/rejections"):
-        self.log_dir = Path(log_dir)
+    def __init__(self, log_dir: str = None):
+        self.log_dir = Path(log_dir) if log_dir else _default_rejection_log_dir()
         self.log_dir.mkdir(parents=True, exist_ok=True)
         self.rejections: List[RejectionReason] = []
         self.load_history()
+        logger.info(f"Rejection log directory: {self.log_dir.absolute()}")
 
     def log_rejection(
         self,

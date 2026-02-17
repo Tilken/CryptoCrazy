@@ -104,12 +104,25 @@ def validate_strategy(
         }
     
     # 3. Verifica requisito de trades por semana
-    # Garante que trades_per_week é escalar
-    trades_per_week = cpcv_results.get('trades_per_week', 0.0)
-    if isinstance(trades_per_week, (list, np.ndarray)):
-        trades_per_week = float(np.mean(trades_per_week)) if len(trades_per_week) > 0 else 0.0
+    # Garante que trades_per_week é escalar/numérico antes de comparar
+    trades_per_week_raw = cpcv_results.get('trades_per_week', 0.0)
+    if isinstance(trades_per_week_raw, (list, np.ndarray)):
+        trades_per_week = float(np.mean(trades_per_week_raw)) if len(trades_per_week_raw) > 0 else 0.0
+    elif isinstance(trades_per_week_raw, dict):
+        # Alguns fluxos podem retornar um dicionário com estatísticas;
+        # tenta extrair um valor numérico representativo.
+        candidate = trades_per_week_raw.get('value')
+        if candidate is None:
+            candidate = trades_per_week_raw.get('mean')
+        if candidate is None:
+            # Procura o primeiro valor numérico no dict
+            for v in trades_per_week_raw.values():
+                if isinstance(v, (int, float)):
+                    candidate = v
+                    break
+        trades_per_week = float(candidate) if isinstance(candidate, (int, float)) else 0.0
     else:
-        trades_per_week = float(trades_per_week)
+        trades_per_week = float(trades_per_week_raw)
     
     trades_per_week_ok = trades_per_week >= min_trades_per_week
     
@@ -191,6 +204,17 @@ def _generate_summary(
     trades_per_week_raw = cpcv_results.get('trades_per_week', 0.0)
     if isinstance(trades_per_week_raw, (list, np.ndarray)):
         trades_per_week_display = float(np.mean(trades_per_week_raw)) if len(trades_per_week_raw) > 0 else 0.0
+    elif isinstance(trades_per_week_raw, dict):
+        # Versão "display" do mesmo tratamento defensivo usado em validate_strategy
+        candidate = trades_per_week_raw.get('value')
+        if candidate is None:
+            candidate = trades_per_week_raw.get('mean')
+        if candidate is None:
+            for v in trades_per_week_raw.values():
+                if isinstance(v, (int, float)):
+                    candidate = v
+                    break
+        trades_per_week_display = float(candidate) if isinstance(candidate, (int, float)) else 0.0
     else:
         trades_per_week_display = float(trades_per_week_raw)
     

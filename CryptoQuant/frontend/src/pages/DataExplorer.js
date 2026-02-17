@@ -1,5 +1,5 @@
 /**
- * Data Explorer - Visualização de dados e regime
+ * Data Explorer - Visualizacao de dados e regime
  */
 
 import React, { useState } from 'react';
@@ -19,7 +19,6 @@ export default function DataExplorer() {
   const { selectedSymbol, selectedInterval, setMarketData, setRegime } = useAppStore();
   const [days, setDays] = useState(180);
 
-  // Fetch market data
   const {
     data: marketData,
     isLoading: isLoadingData,
@@ -35,7 +34,6 @@ export default function DataExplorer() {
     },
   );
 
-  // Fetch OHLCV for chart
   const {
     data: ohlcvData,
     isLoading: isLoadingOHLCV,
@@ -44,7 +42,6 @@ export default function DataExplorer() {
     () => api.data.getOHLCV(selectedSymbol, selectedInterval, 500),
   );
 
-  // Fetch regime
   const {
     data: regimeData,
     isLoading: isLoadingRegime,
@@ -59,18 +56,18 @@ export default function DataExplorer() {
   const isLoading = isLoadingData || isLoadingOHLCV || isLoadingRegime;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-7xl">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Data Explorer</h1>
-          <p className="text-gray-500 mt-1">
-            Análise de dados de mercado e detecção de regime
+          <h1 className="text-xl font-semibold text-slate-100">Data Explorer</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Analise de dados de mercado e deteccao de regime
           </p>
         </div>
 
-        <div className="flex items-center space-x-3">
-          <label className="text-sm text-gray-600">Histórico (dias):</label>
+        <div className="flex items-center gap-3">
+          <label className="text-xs text-slate-400">Historico (dias):</label>
           <input
             type="number"
             min="30"
@@ -84,12 +81,11 @@ export default function DataExplorer() {
             className="btn btn-primary"
             disabled={isLoading}
           >
-            {isLoading ? 'Carregando...' : '🔄 Atualizar'}
+            {isLoading ? 'Carregando...' : 'Atualizar'}
           </button>
         </div>
       </div>
 
-      {/* Error state */}
       {dataError && (
         <ErrorMessage
           title="Erro ao carregar dados"
@@ -97,20 +93,17 @@ export default function DataExplorer() {
         />
       )}
 
-      {/* Loading state */}
       {isLoading && (
         <div className="flex items-center justify-center h-64">
           <LoadingSpinner size="large" />
         </div>
       )}
 
-      {/* Content */}
       {!isLoading && marketData && (
         <>
-          {/* Statistics cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatisticsCard
-              title="Preço Atual"
+              title="Preco Atual"
               value={`$${marketData.price_range.current.toLocaleString('en-US', {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2,
@@ -118,43 +111,35 @@ export default function DataExplorer() {
               change={marketData.statistics.mean_return * 252 * 100}
               format="currency"
             />
-
             <StatisticsCard
               title="Volatilidade"
               value={`${(marketData.statistics.volatility * Math.sqrt(252) * 100).toFixed(1)}%`}
               subtitle="Anualizada"
               format="percentage"
             />
-
             <StatisticsCard
               title="Sharpe Ratio"
               value={marketData.statistics.sharpe_estimate.toFixed(2)}
               subtitle="Buy & Hold"
               format="number"
             />
-
             <StatisticsCard
               title="Total de Candles"
               value={marketData.total_candles.toLocaleString()}
-              subtitle={`${marketData.start_date.split('T')[0]} - ${
-                marketData.end_date.split('T')[0]
-              }`}
+              subtitle={`${marketData.start_date.split('T')[0]} - ${marketData.end_date.split('T')[0]}`}
               format="number"
             />
           </div>
 
-          {/* Regime indicator */}
           {regimeData && <RegimeIndicator regime={regimeData} />}
 
-          {/* Price chart */}
           <div className="card">
-            <h2 className="text-xl font-semibold mb-4">Gráfico de Preços</h2>
+            <h2 className="text-sm font-semibold text-slate-200 mb-4">Grafico de Precos</h2>
             {ohlcvData && <PriceChart data={ohlcvData.data} symbol={selectedSymbol} />}
           </div>
 
-          {/* Data table */}
           <div className="card">
-            <h2 className="text-xl font-semibold mb-4">Dados Recentes</h2>
+            <h2 className="text-sm font-semibold text-slate-200 mb-4">Dados Recentes</h2>
             {ohlcvData && <DataTable data={ohlcvData.data.slice(-20)} />}
           </div>
         </>
@@ -162,4 +147,3 @@ export default function DataExplorer() {
     </div>
   );
 }
-

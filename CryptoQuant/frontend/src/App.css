@@ -1,97 +1,62 @@
-.app {
-  min-height: 100vh;
-  background: #0f172a;
-  color: #e2e8f0;
+/* App-level overrides - minimal, most styling via Tailwind */
+
+/* Reset default select arrow for custom selects */
+select.select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 0.5rem center;
+  background-repeat: no-repeat;
+  background-size: 1.25em 1.25em;
+  padding-right: 2rem;
 }
 
-.app-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 1rem 1.5rem;
-  background: #1e293b;
-  border-bottom: 1px solid #334155;
+/* Smooth page transitions */
+main {
+  animation: fadeIn 0.2s ease-out;
 }
 
-.app-header h1 {
-  margin: 0;
-  font-size: 1.5rem;
-  font-weight: 700;
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-.app-header nav {
-  display: flex;
-  gap: 1rem;
+/* Chart tooltip overrides for Recharts */
+.recharts-tooltip-wrapper {
+  outline: none !important;
 }
 
-.app-header nav a {
-  color: #94a3b8;
-  text-decoration: none;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.375rem;
+.recharts-default-tooltip {
+  background: #1a1f2e !important;
+  border: 1px solid #2a3040 !important;
+  border-radius: 0.5rem !important;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3) !important;
 }
 
-.app-header nav a:hover,
-.app-header nav a.active {
-  color: #38bdf8;
-  background: #334155;
+.recharts-tooltip-label {
+  color: #e2e8f0 !important;
 }
 
-.app-main {
-  padding: 1.5rem;
-  max-width: 1280px;
-  margin: 0 auto;
+.recharts-tooltip-item {
+  color: #94a3b8 !important;
 }
 
-.card {
-  background: #1e293b;
-  border: 1px solid #334155;
-  border-radius: 0.5rem;
-  padding: 1.25rem;
-  margin-bottom: 1rem;
+/* Number animation for metric cards */
+@keyframes countUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-.card h2 {
-  margin-top: 0;
-  font-size: 1.25rem;
-  color: #38bdf8;
-}
-
-button {
-  background: #3b82f6;
-  color: white;
-  border: none;
-  padding: 0.5rem 1rem;
-  border-radius: 0.375rem;
-  cursor: pointer;
-  font-weight: 500;
-}
-
-button:hover {
-  background: #2563eb;
-}
-
-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-input, select {
-  background: #0f172a;
-  border: 1px solid #475569;
-  color: #e2e8f0;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.375rem;
-  margin-right: 0.5rem;
-}
-
-.label-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
-
-.label-row label {
-  min-width: 100px;
+.animate-count {
+  animation: countUp 0.4s ease-out;
 }

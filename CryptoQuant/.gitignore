@@ -1,0 +1,26 @@
+# Dados e cache (não versionar)
+data/
+backend/data/
+*.db
+*.npz
+
+# Build do frontend (gerado por npm run build)
+frontend/build/
+
+# Logs
+logs/
+*.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.env.*
+
+# IDE
+.idea/
+.vscode/
+*.swp
+.pytest_cache/

@@ -2,14 +2,8 @@
 Endpoints de evolução genética (tarefas longas).
 """
 
-import sys
-from pathlib import Path
-
-# Garante que o diretório PAI de `CryptoQuant/` esteja no sys.path
-# Para este arquivo (backend/api/routes/evolution.py), parents[4] == "CryptoCrazy"
-_root = Path(__file__).resolve().parents[4]
-if str(_root) not in sys.path:
-    sys.path.insert(0, str(_root))
+from paths import setup_paths
+setup_paths()
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks
 from pydantic import BaseModel
@@ -25,14 +19,8 @@ import json
 
 from websocket.events import ws_manager
 
-print("\n" + "🔥"*40)
-print("🚀 EVOLUTION.PY MODULE LOADED - FILE IS CORRECT!")
-print("🔥"*40 + "\n")
-
 # DESABILITADO: Não usar Celery por enquanto (requer Redis)
-# Para habilitar Celery, mude para True e inicie Redis + Celery worker
 USE_CELERY = False
-logging.info("Evolution usando threading mode (Celery desabilitado)")
 
 router = APIRouter()
 
@@ -107,6 +95,9 @@ class EvolutionRequest(BaseModel):
     use_monte_carlo: bool = True
     monte_carlo_simulations: int = 100
 
+    # Data quality (máximo gap de dados aceitável em horas)
+    max_allowed_data_gap_hours: float = 96.0
+
     # Multi-Timeframe
     use_multi_timeframe: bool = False
     test_timeframes: List[str] = ["1h"]  # Timeframes para testar (ex: ["1h", "4h", "1d"])
@@ -119,6 +110,9 @@ class EvolutionRequest(BaseModel):
     # Indicators
     indicators: List[Dict[str, Any]] = []  # Lista de indicadores selecionados
     max_indicators_per_strategy: int = 6  # Máximo de indicadores que cada estratégia pode usar
+
+    # Fitness formula: "sharpe_simple" ou "sharpe_with_dd" (0.7*Sharpe + 0.3*(1-|DD|))
+    fitness_formula: str = "sharpe_simple"
 
 
 class EvolutionResponse(BaseModel):
@@ -154,23 +148,11 @@ async def start_evolution(request: EvolutionRequest, background_tasks: Backgroun
     Returns:
         task_id para acompanhar progresso via WebSocket ou polling
     """
-    print("\n💥💥💥 START_EVOLUTION FUNCTION CALLED! 💥💥💥\n")
-
     task_id = str(uuid4())
-
-    # DEBUG: Print what we received (always shows in console)
-    print("\n" + "="*80)
-    print(f"[Evolution {task_id}] START REQUEST RECEIVED:")
-    print(f"  - use_filters: {request.use_filters}")
-    print(f"  - min_sharpe: {request.min_sharpe}")
-    print(f"  - validate_best: {request.validate_best}")
-    print(f"  - use_monte_carlo: {request.use_monte_carlo}")
-    print(f"  - monte_carlo_simulations: {request.monte_carlo_simulations}")
-    print(f"  - use_multi_timeframe: {request.use_multi_timeframe}")
-    print(f"  - test_timeframes: {request.test_timeframes}")
-    print(f"  - continuous_mode: {request.continuous_mode}")
-    print(f"  - target_strategies: {request.target_strategies}")
-    print("="*80 + "\n")
+    logger = logging.getLogger(__name__)
+    logger.info(f"[Evolution {task_id}] Start request: symbol={request.symbol} interval={request.interval} "
+                f"pop={request.population_size} gens={request.n_generations} "
+                f"filters={request.use_filters} continuous={request.continuous_mode}")
 
     # Monta config compacta para Celery
     evolution_config: Dict[str, Any] = {
@@ -185,6 +167,7 @@ async def start_evolution(request: EvolutionRequest, background_tasks: Backgroun
             "filter_config": {
                 "min_sharpe": request.min_sharpe,
                 "min_trades_per_week": request.min_trades_per_week,
+                "max_allowed_data_gap_hours": request.max_allowed_data_gap_hours,
             },
             "validate_best": request.validate_best,
             "use_monte_carlo": request.use_monte_carlo,
@@ -243,6 +226,10 @@ async def start_evolution(request: EvolutionRequest, background_tasks: Backgroun
                 "min_fitness": min_fitness_est,
                 "test_fitness": test_fitness,
             })
+            # Cap history to avoid huge payloads and localStorage quota (continuous mining)
+            _max_fitness_history = 150
+            if len(evolution_tasks[task_id]["fitness_history"]) > _max_fitness_history:
+                evolution_tasks[task_id]["fitness_history"] = evolution_tasks[task_id]["fitness_history"][-_max_fitness_history:]
 
         # Run in background thread (não usa BackgroundTasks pois precisa de thread real)
         thread = threading.Thread(
@@ -325,15 +312,17 @@ async def test_strategy_on_timeframe(
         temp_evolver = GeneticEvolver(temp_config)
         strategy_func = compile_to_numba(genome, temp_evolver.pset)
 
-        # Evaluate on train
+        # Evaluate on train/test (freq deve refletir o timeframe dos dados)
+        freq_map = {"1m": "1min", "5m": "5min", "15m": "15min", "1h": "1h", "4h": "4h", "1d": "1D"}
+        freq = freq_map.get(interval, "1h")
+
         train_signals = strategy_func(train_data)
-        train_backtester = VectorBTBacktester(train_prices, freq='1h', fees=0.0005)
+        train_backtester = VectorBTBacktester(train_prices, freq=freq, fees=0.0005)
         train_backtester.run_backtest(train_signals)
         train_metrics = train_backtester.get_metrics()
 
-        # Evaluate on test
         test_signals = strategy_func(test_data)
-        test_backtester = VectorBTBacktester(test_prices, freq='1h', fees=0.0005)
+        test_backtester = VectorBTBacktester(test_prices, freq=freq, fees=0.0005)
         test_backtester.run_backtest(test_signals)
         test_metrics = test_backtester.get_metrics()
 
@@ -354,8 +343,8 @@ async def test_strategy_on_timeframe(
         return {"error": str(e), "timeframe": interval}
 
 
-async def save_strategy_to_db(genome, result, symbol: str, interval: str, multi_tf_results=None):
-    """Salva estratégia aprovada no banco de dados"""
+async def save_strategy_to_db(genome, result, symbol: str, interval: str, multi_tf_results=None, indicators_config=None):
+    """Salva estratégia aprovada no banco de dados. indicators_config = lista de indicadores usados na evolução (para backtest consistente)."""
     from database.models import Strategy
     from database.database import SessionLocal
     import pickle
@@ -368,12 +357,17 @@ async def save_strategy_to_db(genome, result, symbol: str, interval: str, multi_
         # Serializa o genome
         expression = pickle.dumps(genome).hex()
 
-        # Adiciona resultados multi-timeframe aos metadados
+        # Metadados: multi-timeframe e indicadores usados (para backtest com mesmas features)
         metadata = {}
         if multi_tf_results:
             metadata["multi_timeframe_results"] = multi_tf_results
+        if indicators_config is not None and len(indicators_config) > 0:
+            metadata["indicators_config"] = indicators_config
 
         # Cria Strategy object
+        # Proxy total_return for portfolio: evolution gives Sharpe, use as return proxy
+        total_return_proxy = (result.best_train_fitness or 0) * 0.1
+
         strategy = Strategy(
             name=name,
             description=f"Auto-evolved strategy for {symbol} {interval}",
@@ -383,6 +377,7 @@ async def save_strategy_to_db(genome, result, symbol: str, interval: str, multi_
             population_id=result.population_id if hasattr(result, 'population_id') else None,
             sharpe_ratio=result.best_train_fitness,  # Train fitness
             oos_sharpe=result.best_test_fitness,  # Test fitness
+            total_return=total_return_proxy,  # For portfolio optimization
             symbol=symbol,
             timeframe=interval,
             is_validated=True,  # Passou pelos filtros
@@ -477,18 +472,15 @@ def run_evolution_sync(
             filter_config={
                 "min_sharpe": request.min_sharpe,
                 "min_trades_per_week": request.min_trades_per_week,
+                "max_allowed_data_gap_hours": getattr(request, "max_allowed_data_gap_hours", 96.0),
             },
             validate_best=request.validate_best,
             use_monte_carlo=request.use_monte_carlo,
             monte_carlo_simulations=request.monte_carlo_simulations,
+            fitness_formula=getattr(request, "fitness_formula", "sharpe_simple"),
         )
 
-        # DEBUG: Print what config was created
-        print(f"\n[Evolution {task_id}] EvolutionConfig created:")
-        print(f"  - use_filters: {config.use_filters}")
-        print(f"  - validate_best: {config.validate_best}")
-        print(f"  - use_monte_carlo: {config.use_monte_carlo}")
-        print(f"  - monte_carlo_simulations: {config.monte_carlo_simulations}\n")
+        logging.info(f"[Evolution {task_id}] Config: filters={config.use_filters} validate={config.validate_best} mc={config.use_monte_carlo} fitness={config.fitness_formula}")
 
         # Continuous Mining Loop
         approved_count = 0
@@ -566,6 +558,17 @@ def run_evolution_sync(
                     avg_test_sharpe = sum(r["test_sharpe"] for r in valid_results) / len(valid_results)
                     logging.info(f"[Evolution {task_id}] Avg Sharpe across {len(valid_results)} timeframes: {avg_test_sharpe:.2f}")
 
+            # Multi-timeframe: reject if any timeframe failed
+            multi_tf_ok = True
+            if request.use_multi_timeframe and multi_tf_results is not None:
+                failed_tfs = [r for r in multi_tf_results if r.get("error")]
+                if failed_tfs:
+                    multi_tf_ok = False
+                    logging.info(
+                        f"[Evolution {task_id}] Multi-timeframe validation failed: "
+                        f"{len(failed_tfs)} timeframe(s) with errors"
+                    )
+
             # Verifica se passou nos filtros e validação
             # Se não há validação configurada, passa por padrão
             validation_passed = True  # Default: passa se não há validação
@@ -590,16 +593,14 @@ def run_evolution_sync(
                 evolution_tasks[task_id]["duplicate_count"] += 1
                 logging.info(f"[Evolution {task_id}] Duplicate strategy detected (hash: {strategy_hash[:16]}...)")
 
-            # Salva estratégia se passou nos filtros
-            strategy_approved = passed_filters and (validation_passed if request.validate_best else True)
+            # Salva estratégia se passou nos filtros, validação e multi-timeframe
+            strategy_approved = (
+                passed_filters
+                and (validation_passed if request.validate_best else True)
+                and multi_tf_ok
+            )
 
-            # Print approval decision for debugging
-            print(f"[Evolution {task_id}] Approval check:")
-            print(f"  - passed_filters: {passed_filters}")
-            print(f"  - validation_passed: {validation_passed}")
-            print(f"  - validate_best: {request.validate_best}")
-            print(f"  - strategy_approved: {strategy_approved}")
-            print(f"  - auto_save: {request.auto_save}\n")
+            logging.info(f"[Evolution {task_id}] Approval: filters={passed_filters} validation={validation_passed} multi_tf={multi_tf_ok} approved={strategy_approved}")
 
             if strategy_approved and request.auto_save:
                 # Add hash to tested set
@@ -608,11 +609,12 @@ def run_evolution_sync(
                 try:
                     strategy_id = loop.run_until_complete(
                         save_strategy_to_db(
-                            result.best_individual,  # Corrected: was best_genome
+                            result.best_individual,
                             result,
                             request.symbol,
                             request.interval,
-                            multi_tf_results=multi_tf_results
+                            multi_tf_results=multi_tf_results,
+                            indicators_config=indicators_to_use if indicators_to_use else None,
                         )
                     )
                     saved_strategy_ids.append(strategy_id)
@@ -623,20 +625,35 @@ def run_evolution_sync(
                 except Exception as save_error:
                     logging.error(f"[Evolution {task_id}] Failed to save strategy: {save_error}")
             else:
-                # Track rejection in stats
+                # Track rejection in stats and log exact reason (filter_type + message)
                 rejection_reason = "unknown"
+                filter_name_str = "unknown_filter"
+                reason_detail = "No reason provided"
 
-                # Determine rejection reason
-                if not passed_filters:
-                    if result.filter_results:
-                        for filter_result in result.filter_results:
-                            if not getattr(filter_result, "passed", False):
-                                # Get filter name (handle different attribute names)
-                                filter_name = getattr(filter_result, "name", None) or getattr(filter_result, "filter_name", "unknown_filter")
-                                rejection_reason = filter_name.lower().replace(" ", "_") if isinstance(filter_name, str) else "filter_failed"
-                                break
+                if not multi_tf_ok:
+                    rejection_reason = "multi_timeframe_error"
+                    reason_detail = "One or more timeframes failed backtest"
+                    logging.info(f"Rejection logged: multi_timeframe_error - {reason_detail}")
+                elif not passed_filters and result.filter_results:
+                    for filter_result in result.filter_results:
+                        if not getattr(filter_result, "passed", False):
+                            ft = getattr(filter_result, "filter_type", None)
+                            filter_name_str = ft.name if (ft and hasattr(ft, "name")) else (getattr(filter_result, "name", None) or getattr(filter_result, "filter_name") or "unknown_filter")
+                            if not isinstance(filter_name_str, str):
+                                filter_name_str = "unknown_filter"
+                            reason_detail = getattr(filter_result, "message", None) or getattr(filter_result, "reason", "No reason provided")
+                            rejection_reason = filter_name_str.lower().replace(" ", "_")
+                            # Distinguir falha por exceção do filtro (ex.: min_sharpe_filter_error)
+                            if reason_detail and "exception during filter execution" in str(reason_detail).lower():
+                                rejection_reason = rejection_reason + "_filter_error"
+                            logging.info(
+                                f"Rejection logged: {filter_name_str} - Failed {filter_name_str}: {reason_detail}"
+                            )
+                            break
                 elif request.validate_best and not validation_passed:
                     rejection_reason = "validation_failed"
+                    reason_detail = "Failed out-of-sample validation"
+                    logging.info(f"Rejection logged: validation_failed - {reason_detail}")
 
                 # Update rejection stats
                 if rejection_reason not in evolution_tasks[task_id]["rejection_stats"]:
@@ -648,32 +665,32 @@ def run_evolution_sync(
                     from CryptoQuant.analysis import get_analyzer
                     analyzer = get_analyzer()
 
-                    if not passed_filters:
-                        # Check which filter failed
-                        if result.filter_results:
-                            for filter_result in result.filter_results:
-                                if not getattr(filter_result, "passed", False):
-                                    filter_name = getattr(filter_result, "name", None) or getattr(filter_result, "filter_name", "unknown_filter")
-                                    reason_type = filter_name.lower().replace(" ", "_") if isinstance(filter_name, str) else "filter_failed"
-                                    reason_detail = f"Failed {filter_name}: {getattr(filter_result, 'reason', 'No reason provided')}"
+                    if not passed_filters and result.filter_results:
+                        for filter_result in result.filter_results:
+                            if not getattr(filter_result, "passed", False):
+                                ft = getattr(filter_result, "filter_type", None)
+                                filter_name_str = ft.name if (ft and hasattr(ft, "name")) else (getattr(filter_result, "name", None) or getattr(filter_result, "filter_name") or "unknown_filter")
+                                if not isinstance(filter_name_str, str):
+                                    filter_name_str = "unknown_filter"
+                                reason_detail = getattr(filter_result, "message", None) or getattr(filter_result, "reason", "No reason provided")
+                                reason_type = filter_name_str.lower().replace(" ", "_")
+                                reason_detail_full = f"Failed {filter_name_str}: {reason_detail}"
 
-                                    metrics = {
-                                        "train_fitness": result.best_train_fitness,
-                                        "test_fitness": result.best_test_fitness if result.best_test_fitness else 0,
-                                        "generation": result.generation,
-                                    }
+                                metrics = {
+                                    "train_fitness": result.best_train_fitness,
+                                    "test_fitness": result.best_test_fitness if result.best_test_fitness else 0,
+                                    "generation": result.generation,
+                                }
+                                if getattr(filter_result, "details", None):
+                                    metrics.update(filter_result.details)
 
-                                    # Add specific metrics based on filter type
-                                    if hasattr(filter_result, "value"):
-                                        metrics[reason_type] = filter_result.value
-
-                                    analyzer.log_rejection(
-                                        strategy_id=f"{task_id}_{total_runs}",
-                                        reason_type=reason_type,
-                                        reason_detail=reason_detail,
-                                        metrics=metrics
-                                    )
-                                    break
+                                analyzer.log_rejection(
+                                    strategy_id=f"{task_id}_{total_runs}",
+                                    reason_type=reason_type,
+                                    reason_detail=reason_detail_full,
+                                    metrics=metrics
+                                )
+                                break
                     elif request.validate_best and not validation_passed:
                         # Validation failed
                         reason_type = "validation"
@@ -763,45 +780,50 @@ async def get_evolution_status(task_id: str):
         raise HTTPException(status_code=404, detail="Task not found")
 
     task = evolution_tasks[task_id]
+
+    # Celery integration (only when USE_CELERY=True and celery_app is available)
     celery_id = task.get("celery_id")
+    if USE_CELERY and celery_id:
+        try:
+            from backend.celery_app import celery_app
+            async_result = celery_app.AsyncResult(celery_id)
+            state = async_result.state
+            info = async_result.info or {}
 
-    # Se estiver ligado ao Celery, sincroniza estado com o backend do Celery
-    if celery_id:
-        async_result = celery_app.AsyncResult(celery_id)
-        state = async_result.state  # PENDING, STARTED, PROGRESS, SUCCESS, FAILURE, RETRY
-        info = async_result.info or {}
+            status_map = {
+                "PENDING": "pending",
+                "STARTED": "running",
+                "PROGRESS": "running",
+                "SUCCESS": "completed",
+                "FAILURE": "failed",
+                "RETRY": "running",
+            }
+            task["status"] = status_map.get(state, "unknown")
+            if "progress" in info:
+                task["progress"] = float(info.get("progress", 0.0))
+            if "best_fitness" in info:
+                task["best_fitness"] = float(info.get("best_fitness"))
+            if "status" in info:
+                task["message"] = str(info.get("status"))
 
-        status_map = {
-            "PENDING": "pending",
-            "STARTED": "running",
-            "PROGRESS": "running",
-            "SUCCESS": "completed",
-            "FAILURE": "failed",
-            "RETRY": "running",
-        }
-        mapped_status = status_map.get(state, "unknown")
+            if state == "SUCCESS":
+                result = async_result.result or {}
+                task["result"] = result.get("result")
+                task["message"] = result.get("status", "completed")
+                task["progress"] = 1.0
 
-        # Atualiza cache local
-        task["status"] = mapped_status
-        if "progress" in info:
-            task["progress"] = float(info.get("progress", 0.0))
-        if "best_fitness" in info:
-            task["best_fitness"] = float(info.get("best_fitness"))
-        if "status" in info:
-            task["message"] = str(info.get("status"))
+            await ws_manager.send_to_topic(f"evolution:{task_id}", dict(task))
+        except ImportError:
+            logging.warning("Celery configured but celery_app not importable")
 
-        # Resultado final (quando SUCCESS)
-        if state == "SUCCESS":
-            result = async_result.result or {}
-            task["result"] = result.get("result")
-            task["message"] = result.get("status", "completed")
-            task["progress"] = 1.0
-
-        # Também empurra update via WebSocket (para dashboards em tempo real)
-        await ws_manager.send_to_topic(
-            f"evolution:{task_id}",
-            dict(task),
-        )
+    # Return only last N fitness_history entries to keep response size bounded
+    _max_history_return = 150
+    fitness_history_raw = task.get("fitness_history", [])
+    fitness_history = (
+        fitness_history_raw[-_max_history_return:]
+        if len(fitness_history_raw) > _max_history_return
+        else fitness_history_raw
+    )
 
     return EvolutionStatus(
         task_id=task_id,
@@ -810,7 +832,7 @@ async def get_evolution_status(task_id: str):
         current_generation=task.get("current_generation"),
         best_fitness=task.get("best_fitness"),
         avg_fitness=task.get("avg_fitness"),
-        fitness_history=task.get("fitness_history", []),
+        fitness_history=fitness_history,
         message=task.get("message"),
         result=task.get("result"),
         total_tested=len(task.get("tested_strategy_hashes", set())),

@@ -1,5 +1,5 @@
 /**
- * Header com controles globais
+ * Header com controles globais - Dark theme
  */
 
 import React from 'react';
@@ -20,14 +20,14 @@ export default function Header() {
   const intervals = ['1m', '5m', '15m', '1h', '4h', '1d'];
 
   return (
-    <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-6">
+    <header className="h-14 bg-surface/50 backdrop-blur-xl border-b border-border flex items-center justify-between px-6 sticky top-0 z-20">
       {/* Left side - Market selector */}
-      <div className="flex items-center space-x-4">
+      <div className="flex items-center gap-3">
         {/* Symbol selector */}
         <select
           value={selectedSymbol}
           onChange={(e) => setSymbol(e.target.value)}
-          className="input max-w-xs"
+          className="select"
         >
           {symbols.map((symbol) => (
             <option key={symbol} value={symbol}>
@@ -37,48 +37,55 @@ export default function Header() {
         </select>
 
         {/* Interval selector */}
-        <select
-          value={selectedInterval}
-          onChange={(e) => setInterval(e.target.value)}
-          className="input max-w-xs"
-        >
+        <div className="flex items-center bg-surface rounded-lg border border-border p-0.5">
           {intervals.map((interval) => (
-            <option key={interval} value={interval}>
+            <button
+              key={interval}
+              onClick={() => setInterval(interval)}
+              className={`px-2.5 py-1 text-xs font-medium rounded-md transition-all duration-200 ${
+                selectedInterval === interval
+                  ? 'bg-accent-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
               {interval}
-            </option>
+            </button>
           ))}
-        </select>
+        </div>
       </div>
 
       {/* Right side - Status & actions */}
-      <div className="flex items-center space-x-4">
+      <div className="flex items-center gap-3">
         {/* WebSocket status */}
-        <div className="flex items-center space-x-2">
+        <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${
+          isConnected
+            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+            : 'bg-red-500/10 text-red-400 border border-red-500/20'
+        }`}>
           {isConnected ? (
             <>
-              <SignalIcon className="w-5 h-5 text-green-500 animate-pulse" />
-              <span className="text-sm text-gray-600">Live</span>
+              <SignalIcon className="w-3.5 h-3.5" />
+              <span>Live</span>
             </>
           ) : (
             <>
-              <SignalSlashIcon className="w-5 h-5 text-red-500" />
-              <span className="text-sm text-gray-600">Offline</span>
+              <SignalSlashIcon className="w-3.5 h-3.5" />
+              <span>Offline</span>
             </>
           )}
         </div>
 
         {/* Notifications */}
-        <button className="p-2 rounded-lg hover:bg-gray-100 transition-colors relative">
-          <BellIcon className="w-6 h-6 text-gray-600" />
-          <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full" />
+        <button className="p-2 rounded-lg hover:bg-card text-slate-400 hover:text-slate-200 transition-colors relative">
+          <BellIcon className="w-5 h-5" />
+          <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-accent-500 rounded-full" />
         </button>
 
         {/* Settings */}
-        <button className="p-2 rounded-lg hover:bg-gray-100 transition-colors">
-          <Cog6ToothIcon className="w-6 h-6 text-gray-600" />
+        <button className="p-2 rounded-lg hover:bg-card text-slate-400 hover:text-slate-200 transition-colors">
+          <Cog6ToothIcon className="w-5 h-5" />
         </button>
       </div>
     </header>
   );
 }
-

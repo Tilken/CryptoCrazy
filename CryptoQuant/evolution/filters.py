@@ -92,6 +92,7 @@ class FilterType(Enum):
     CPCV_VALIDATION = "cpcv_validation"
     DSR_VALIDATION = "dsr_validation"
     FULL_VALIDATION = "full_validation"
+    DATA_QUALITY_CHECK = "data_quality_check"
 
 
 @dataclass
@@ -130,6 +131,15 @@ class FilterChain:
         self.filters.append(filter_type)
         if config:
             self.config[filter_type.value] = config
+
+    def _param(self, filter_key: str, param_name: str, default: Any):
+        """Extrai parâmetro escalar da config do filtro. Config é armazenada por filter_type.value como dict."""
+        cfg = self.config.get(filter_key, default)
+        if isinstance(cfg, dict):
+            return cfg.get(param_name, default)
+        if isinstance(cfg, (int, float)):
+            return cfg
+        return default
     
     def apply(
         self,
@@ -153,9 +163,21 @@ class FilterChain:
         results = []
         
         for filter_type in self.filters:
-            result = self._apply_single_filter(
-                filter_type, strategy_func, data, prices, timestamps
-            )
+            try:
+                result = self._apply_single_filter(
+                    filter_type, strategy_func, data, prices, timestamps
+                )
+            except Exception as e:
+                # Nunca propagar exceção: registrar falha específica do filtro para eliminar "unknown_filter"
+                result = FilterResult(
+                    passed=False,
+                    filter_type=filter_type,
+                    message=f"Exception during filter execution: {type(e).__name__}: {e}",
+                    details={
+                        "exception_type": type(e).__name__,
+                        "exception": str(e),
+                    },
+                )
             results.append(result)
             
             # Se filtro falhou, pode parar aqui (dependendo da configuração)
@@ -185,31 +207,31 @@ class FilterChain:
         elif filter_type == FilterType.MIN_TRADES:
             return self._filter_min_trades(
                 strategy_func, data, prices,
-                min_trades=self.config.get('min_trades', 10)
+                min_trades=int(self._param('min_trades', 'min_trades', 10))
             )
         
         elif filter_type == FilterType.MIN_TRADES_PER_WEEK:
             return self._filter_min_trades_per_week(
                 strategy_func, data, prices, timestamps,
-                min_trades_per_week=self.config.get('min_trades_per_week', 1.0)
+                min_trades_per_week=float(self._param('min_trades_per_week', 'min_trades_per_week', 1.0))
             )
         
         elif filter_type == FilterType.MIN_SHARPE:
             return self._filter_min_sharpe(
                 strategy_func, data, prices,
-                min_sharpe=self.config.get('min_sharpe', 0.5)
+                min_sharpe=float(self._param('min_sharpe', 'min_sharpe', 0.5))
             )
         
         elif filter_type == FilterType.MAX_DRAWDOWN:
             return self._filter_max_drawdown(
                 strategy_func, data, prices,
-                max_drawdown=self.config.get('max_drawdown', 0.5)
+                max_drawdown=float(self._param('max_drawdown', 'max_drawdown', 0.5))
             )
         
         elif filter_type == FilterType.MIN_WIN_RATE:
             return self._filter_min_win_rate(
                 strategy_func, data, prices,
-                min_win_rate=self.config.get('min_win_rate', 0.3)
+                min_win_rate=float(self._param('min_win_rate', 'min_win_rate', 0.3))
             )
         
         elif filter_type == FilterType.CPCV_VALIDATION:
@@ -226,12 +248,72 @@ class FilterChain:
             return self._filter_full_validation(
                 strategy_func, data, prices, timestamps
             )
+
+        elif filter_type == FilterType.DATA_QUALITY_CHECK:
+            return self._filter_data_quality(prices, timestamps)
         
         else:
             return FilterResult(
                 passed=False,
                 filter_type=filter_type,
                 message=f"Filtro desconhecido: {filter_type}"
+            )
+
+    def _filter_data_quality(
+        self,
+        prices: np.ndarray,
+        timestamps: Optional[np.ndarray] = None
+    ) -> FilterResult:
+        """
+        Filtro de qualidade de dados baseado em gaps de timestamps.
+        Usa a mesma lógica do QualityCheck do cache: mede o maior gap em horas
+        e compara com um limite configurado em self.config['max_allowed_data_gap_hours'].
+        """
+        try:
+            max_gap_hours_cfg = float(self._param(FilterType.DATA_QUALITY_CHECK.value, "max_allowed_data_gap_hours", 96.0))
+
+            # Se não há timestamps suficientes, não conseguimos medir gap; passa por segurança moderada
+            if timestamps is None or len(timestamps) < 2:
+                return FilterResult(
+                    passed=True,
+                    filter_type=FilterType.DATA_QUALITY_CHECK,
+                    message="Sem timestamps suficientes para checar gaps (considerado OK por padrão)",
+                    details={"max_gap_hours": 0.0, "limit_hours": max_gap_hours_cfg},
+                )
+
+            # Calcula maior gap entre candles em horas
+            ts_sorted = np.sort(np.asarray(timestamps, dtype=np.int64))
+            diffs = np.diff(ts_sorted)
+            if len(diffs) == 0:
+                max_gap_hours = 0.0
+            else:
+                max_gap_seconds = float(np.max(diffs))
+                max_gap_hours = max_gap_seconds / 3600.0
+
+            passed = max_gap_hours <= max_gap_hours_cfg
+
+            if passed:
+                msg = f"Max data gap: {max_gap_hours:.1f}h (limite: {max_gap_hours_cfg:.1f}h)"
+            else:
+                msg = (
+                    f"Data gap of {max_gap_hours:.1f}h exceeds limit of "
+                    f"{max_gap_hours_cfg:.1f}h"
+                )
+
+            return FilterResult(
+                passed=passed,
+                filter_type=FilterType.DATA_QUALITY_CHECK,
+                message=msg,
+                details={
+                    "max_gap_hours": max_gap_hours,
+                    "limit_hours": max_gap_hours_cfg,
+                },
+            )
+        except Exception as e:
+            return FilterResult(
+                passed=False,
+                filter_type=FilterType.DATA_QUALITY_CHECK,
+                message=f"Erro ao checar qualidade de dados: {e}",
             )
     
     def _filter_hurst(self, prices: np.ndarray) -> FilterResult:

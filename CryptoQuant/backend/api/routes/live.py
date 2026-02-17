@@ -18,11 +18,9 @@ from typing import List, Optional
 from datetime import datetime
 import uuid
 import logging
-import sys
-from pathlib import Path
 
-# Add parent directory to path
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+from paths import setup_paths
+setup_paths()
 
 from database import get_db, crud, schemas, models
 

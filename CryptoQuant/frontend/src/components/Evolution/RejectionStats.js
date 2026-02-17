@@ -41,19 +41,22 @@ export default function RejectionStats({ task }) {
 
   // Get reason color
   const getReasonColor = (reason) => {
-    if (reason.includes('sharpe')) return 'text-red-600 bg-red-50';
-    if (reason.includes('hurst')) return 'text-orange-600 bg-orange-50';
-    if (reason.includes('entropy')) return 'text-yellow-600 bg-yellow-50';
-    if (reason.includes('validation')) return 'text-purple-600 bg-purple-50';
-    if (reason.includes('trades')) return 'text-blue-600 bg-blue-50';
-    return 'text-gray-600 bg-gray-50';
+    if (reason.includes('sharpe')) return 'text-red-400 bg-red-500/10';
+    if (reason.includes('hurst')) return 'text-amber-400 bg-amber-500/10';
+    if (reason.includes('entropy')) return 'text-amber-400 bg-amber-500/10';
+    if (reason.includes('validation')) return 'text-violet-400 bg-violet-500/10';
+    if (reason.includes('trades')) return 'text-accent-400 bg-accent-500/10';
+    if (reason.includes('multi_timeframe')) return 'text-orange-400 bg-orange-500/10';
+    if (reason.includes('data_quality')) return 'text-cyan-400 bg-cyan-500/10';
+    if (reason.includes('filter_error')) return 'text-rose-400 bg-rose-500/10';
+    return 'text-slate-400 bg-surface';
   };
 
   if (total_runs === 0) {
     return (
       <div className="card">
-        <h3 className="text-lg font-semibold mb-3">📊 Estatísticas de Rejeição</h3>
-        <div className="text-center text-gray-500 py-8">
+        <h3 className="text-sm font-semibold text-slate-100 mb-3">Estatísticas de Rejeição</h3>
+        <div className="text-center text-slate-500 py-8">
           <ChartBarIcon className="w-12 h-12 mx-auto mb-2 opacity-50" />
           <p>Aguardando dados de evolução...</p>
         </div>
@@ -63,50 +66,50 @@ export default function RejectionStats({ task }) {
 
   return (
     <div className="card">
-      <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-        <ChartBarIcon className="w-5 h-5 text-blue-600" />
+      <h3 className="text-sm font-semibold text-slate-100 mb-4 flex items-center gap-2">
+        <ChartBarIcon className="w-5 h-5 text-accent-400" />
         Estatísticas de Rejeição
       </h3>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-        <div className="bg-blue-50 rounded-lg p-3">
-          <div className="text-xs text-blue-600 font-medium mb-1">Total Runs</div>
-          <div className="text-2xl font-bold text-blue-900">{total_runs}</div>
+        <div className="bg-accent-500/10 rounded-lg p-3">
+          <div className="text-xs text-accent-400 font-medium mb-1">Total Runs</div>
+          <div className="text-2xl font-bold text-accent-200">{total_runs}</div>
         </div>
 
-        <div className="bg-green-50 rounded-lg p-3">
-          <div className="text-xs text-green-600 font-medium mb-1 flex items-center gap-1">
+        <div className="bg-emerald-500/10 rounded-lg p-3">
+          <div className="text-xs text-emerald-400 font-medium mb-1 flex items-center gap-1">
             <CheckCircleIcon className="w-3 h-3" />
             Aprovadas
           </div>
-          <div className="text-2xl font-bold text-green-900">{approved_count}</div>
-          <div className="text-xs text-green-600">{approvalRate}% taxa</div>
+          <div className="text-2xl font-bold text-emerald-200">{approved_count}</div>
+          <div className="text-xs text-emerald-400">{approvalRate}% taxa</div>
         </div>
 
-        <div className="bg-red-50 rounded-lg p-3">
-          <div className="text-xs text-red-600 font-medium mb-1 flex items-center gap-1">
+        <div className="bg-red-500/10 rounded-lg p-3">
+          <div className="text-xs text-red-400 font-medium mb-1 flex items-center gap-1">
             <XCircleIcon className="w-3 h-3" />
             Rejeitadas
           </div>
-          <div className="text-2xl font-bold text-red-900">{totalRejections}</div>
-          <div className="text-xs text-red-600">{(100 - parseFloat(approvalRate)).toFixed(1)}% taxa</div>
+          <div className="text-2xl font-bold text-red-300">{totalRejections}</div>
+          <div className="text-xs text-red-400">{(100 - parseFloat(approvalRate)).toFixed(1)}% taxa</div>
         </div>
 
-        <div className="bg-yellow-50 rounded-lg p-3">
-          <div className="text-xs text-yellow-600 font-medium mb-1 flex items-center gap-1">
+        <div className="bg-amber-500/10 rounded-lg p-3">
+          <div className="text-xs text-amber-400 font-medium mb-1 flex items-center gap-1">
             <ArrowPathIcon className="w-3 h-3" />
             Duplicatas
           </div>
-          <div className="text-2xl font-bold text-yellow-900">{total_duplicates}</div>
-          <div className="text-xs text-yellow-600">{duplicateRate}% taxa</div>
+          <div className="text-2xl font-bold text-amber-200">{total_duplicates}</div>
+          <div className="text-xs text-amber-400">{duplicateRate}% taxa</div>
         </div>
       </div>
 
       {/* Rejection Reasons */}
       {rejectionReasons.length > 0 && (
         <div>
-          <h4 className="text-sm font-semibold text-gray-700 mb-3">
+          <h4 className="text-sm font-semibold text-slate-300 mb-3">
             Top Motivos de Rejeição
           </h4>
           <div className="space-y-2">
@@ -119,11 +122,11 @@ export default function RejectionStats({ task }) {
                       <span className={`text-sm font-medium px-2 py-1 rounded ${getReasonColor(reason)}`}>
                         {formatReason(reason)}
                       </span>
-                      <span className="text-sm text-gray-600">
+                      <span className="text-sm text-slate-400">
                         {count} ({percentage}%)
                       </span>
                     </div>
-                    <div className="w-full bg-gray-200 rounded-full h-2">
+                    <div className="w-full bg-border rounded-full h-2">
                       <div
                         className={`h-2 rounded-full ${getReasonColor(reason).replace('text-', 'bg-').replace('bg-', 'bg-').split(' ')[1].replace('50', '400')}`}
                         style={{ width: `${percentage}%` }}
@@ -139,14 +142,14 @@ export default function RejectionStats({ task }) {
 
       {/* Recommendations */}
       {totalRejections > 0 && approved_count === 0 && total_runs > 20 && (
-        <div className="mt-4 p-3 bg-orange-50 border border-orange-200 rounded-lg">
+        <div className="mt-4 p-3 bg-amber-500/10 border border-amber-500/20 rounded-lg">
           <div className="flex items-start gap-2">
-            <div className="text-orange-600 font-bold text-lg">⚠️</div>
+            <div className="text-amber-400 font-bold text-lg">!</div>
             <div className="flex-1">
-              <div className="text-sm font-semibold text-orange-800 mb-1">
+              <div className="text-sm font-semibold text-amber-300 mb-1">
                 Nenhuma Aprovação em {total_runs} Runs
               </div>
-              <div className="text-xs text-orange-700">
+              <div className="text-xs text-amber-400">
                 {rejectionReasons[0] && (
                   <div>
                     Principal problema: <strong>{formatReason(rejectionReasons[0][0])}</strong>
@@ -158,6 +161,12 @@ export default function RejectionStats({ task }) {
                           ? 'Desmarque os Filtros de Física temporariamente'
                           : rejectionReasons[0][0].includes('validation')
                           ? 'Desmarque a Validação CPCV temporariamente'
+                          : rejectionReasons[0][0].includes('multi_timeframe')
+                          ? 'Desative Multi-Timeframe ou verifique dados/cache dos outros timeframes'
+                          : rejectionReasons[0][0].includes('data_quality')
+                          ? 'Aumente Máx. Gap de Dados (horas) ou use dados com menos gaps'
+                          : rejectionReasons[0][0].includes('filter_error')
+                          ? 'Erro ao executar o filtro: veja o log do backend ou rejections_*.jsonl'
                           : 'Reduza os requisitos de filtros'
                       }
                     </div>

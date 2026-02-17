@@ -15,11 +15,11 @@ export default function MultiTimeframeResults({ results }) {
 
   if (validResults.length === 0) {
     return (
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">
-          📊 Multi-Timeframe Results
+      <div className="card">
+        <h3 className="text-sm font-semibold text-slate-100 mb-4">
+          Multi-Timeframe Results
         </h3>
-        <p className="text-sm text-red-600">
+        <p className="text-sm text-red-400">
           Erro ao testar em múltiplos timeframes. Verifique os logs.
         </p>
       </div>
@@ -39,34 +39,34 @@ export default function MultiTimeframeResults({ results }) {
   );
 
   return (
-    <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-      <h3 className="text-lg font-semibold text-gray-900 mb-4">
-        📊 Multi-Timeframe Testing
+    <div className="card">
+      <h3 className="text-sm font-semibold text-slate-100 mb-4">
+        Multi-Timeframe Testing
       </h3>
 
       {/* Summary Stats */}
       <div className="grid grid-cols-3 gap-4 mb-6">
-        <div className="bg-blue-50 rounded-lg p-4">
-          <div className="text-xs text-blue-600 mb-1">Média Sharpe (Test)</div>
-          <div className="text-2xl font-bold text-blue-700">
+        <div className="bg-accent-500/10 rounded-lg p-4">
+          <div className="text-xs text-accent-400 mb-1">Média Sharpe (Test)</div>
+          <div className="text-2xl font-bold text-accent-400">
             {avgTestSharpe.toFixed(2)}
           </div>
         </div>
-        <div className="bg-green-50 rounded-lg p-4">
-          <div className="text-xs text-green-600 mb-1">Melhor TF</div>
-          <div className="text-2xl font-bold text-green-700">
+        <div className="bg-emerald-500/10 rounded-lg p-4">
+          <div className="text-xs text-emerald-400 mb-1">Melhor TF</div>
+          <div className="text-2xl font-bold text-emerald-400">
             {bestTimeframe.timeframe}
           </div>
-          <div className="text-xs text-green-600 mt-1">
+          <div className="text-xs text-emerald-400 mt-1">
             Sharpe: {(bestTimeframe.test_sharpe || 0).toFixed(2)}
           </div>
         </div>
-        <div className="bg-red-50 rounded-lg p-4">
-          <div className="text-xs text-red-600 mb-1">Pior TF</div>
-          <div className="text-2xl font-bold text-red-700">
+        <div className="bg-red-500/10 rounded-lg p-4">
+          <div className="text-xs text-red-400 mb-1">Pior TF</div>
+          <div className="text-2xl font-bold text-red-400">
             {worstTimeframe.timeframe}
           </div>
-          <div className="text-xs text-red-600 mt-1">
+          <div className="text-xs text-red-400 mt-1">
             Sharpe: {(worstTimeframe.test_sharpe || 0).toFixed(2)}
           </div>
         </div>
@@ -74,30 +74,30 @@ export default function MultiTimeframeResults({ results }) {
 
       {/* Detailed Results Table */}
       <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-gray-200">
-          <thead className="bg-gray-50">
+        <table className="min-w-full divide-y divide-border">
+          <thead className="bg-surface">
             <tr>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                 Timeframe
               </th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                 Train Sharpe
               </th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                 Test Sharpe
               </th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                 Trades (Test)
               </th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                 Win Rate (Test)
               </th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                 Candles
               </th>
             </tr>
           </thead>
-          <tbody className="bg-white divide-y divide-gray-200">
+          <tbody className="bg-card divide-y divide-border">
             {validResults.map((result, idx) => {
               const isBest = result.timeframe === bestTimeframe.timeframe;
               const isWorst = result.timeframe === worstTimeframe.timeframe;
@@ -108,38 +108,38 @@ export default function MultiTimeframeResults({ results }) {
                   key={idx}
                   className={`${
                     isPrimary
-                      ? 'bg-blue-50'
+                      ? 'bg-accent-500/10'
                       : isBest
-                      ? 'bg-green-50'
+                      ? 'bg-emerald-500/10'
                       : isWorst
-                      ? 'bg-red-50'
+                      ? 'bg-red-500/10'
                       : ''
                   }`}
                 >
                   <td className="px-4 py-3 whitespace-nowrap">
                     <div className="flex items-center">
-                      <span className="text-sm font-medium text-gray-900">
+                      <span className="text-sm font-medium text-slate-100">
                         {result.timeframe}
                       </span>
                       {isPrimary && (
-                        <span className="ml-2 text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded">
+                        <span className="ml-2 text-xs bg-accent-500/10 text-accent-400 px-2 py-0.5 rounded">
                           Primary
                         </span>
                       )}
                       {isBest && !isPrimary && (
-                        <span className="ml-2 text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded">
+                        <span className="ml-2 text-xs bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded">
                           Best
                         </span>
                       )}
                       {isWorst && !isPrimary && (
-                        <span className="ml-2 text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded">
+                        <span className="ml-2 text-xs bg-red-500/10 text-red-400 px-2 py-0.5 rounded">
                           Worst
                         </span>
                       )}
                     </div>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
-                    <span className="text-sm text-gray-900">
+                    <span className="text-sm text-slate-100">
                       {(result.train_sharpe || 0).toFixed(2)}
                     </span>
                   </td>
@@ -147,27 +147,27 @@ export default function MultiTimeframeResults({ results }) {
                     <span
                       className={`text-sm font-semibold ${
                         (result.test_sharpe || 0) > 0.5
-                          ? 'text-green-600'
+                          ? 'text-emerald-400'
                           : (result.test_sharpe || 0) > 0
-                          ? 'text-yellow-600'
-                          : 'text-red-600'
+                          ? 'text-amber-400'
+                          : 'text-red-400'
                       }`}
                     >
                       {(result.test_sharpe || 0).toFixed(2)}
                     </span>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
-                    <span className="text-sm text-gray-900">
+                    <span className="text-sm text-slate-100">
                       {result.test_trades || 0}
                     </span>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
-                    <span className="text-sm text-gray-900">
+                    <span className="text-sm text-slate-100">
                       {((result.test_win_rate || 0) * 100).toFixed(1)}%
                     </span>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
-                    <span className="text-sm text-gray-500">
+                    <span className="text-sm text-slate-500">
                       {(result.candles || 0).toLocaleString()}
                     </span>
                   </td>
@@ -179,10 +179,10 @@ export default function MultiTimeframeResults({ results }) {
       </div>
 
       {/* Consistency Score */}
-      <div className="mt-4 p-4 bg-gray-50 rounded-lg">
+      <div className="mt-4 p-4 bg-surface rounded-lg">
         <div className="flex items-center justify-between">
-          <span className="text-sm text-gray-700">Consistency Score:</span>
-          <span className="text-sm font-semibold text-gray-900">
+          <span className="text-sm text-slate-300">Consistency Score:</span>
+          <span className="text-sm font-semibold text-slate-100">
             {(() => {
               const positiveResults = validResults.filter((r) => (r.test_sharpe || 0) > 0).length;
               const consistency = (positiveResults / validResults.length) * 100;
@@ -190,9 +190,9 @@ export default function MultiTimeframeResults({ results }) {
             })()}
           </span>
         </div>
-        <div className="mt-2 w-full bg-gray-200 rounded-full h-2">
+        <div className="mt-2 w-full bg-border rounded-full h-2">
           <div
-            className="bg-blue-600 h-2 rounded-full"
+            className="bg-accent-600 h-2 rounded-full"
             style={{
               width: `${(validResults.filter((r) => (r.test_sharpe || 0) > 0).length / validResults.length) * 100}%`,
             }}

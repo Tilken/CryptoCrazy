@@ -3,16 +3,12 @@ Analytics API Routes
 Análise de padrões e métricas
 """
 
+from paths import setup_paths
+setup_paths()
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import Dict, Any, Optional
-import sys
-from pathlib import Path
-
-# Add CryptoQuant to path
-_root = Path(__file__).resolve().parents[3]
-if str(_root) not in sys.path:
-    sys.path.insert(0, str(_root))
 
 from CryptoQuant.analysis import get_analyzer
 

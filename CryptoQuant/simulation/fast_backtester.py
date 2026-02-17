@@ -9,9 +9,17 @@ Performance: ~100x mais rápido que VectorBT para avaliações simples.
 """
 
 import numpy as np
-from numba import jit
 from typing import Dict, Tuple, Optional
 from dataclasses import dataclass
+
+# Numba JIT with graceful fallback
+try:
+    from numba import jit
+except ImportError:
+    def jit(*args, **kwargs):
+        def decorator(func):
+            return func
+        return decorator
 
 
 @dataclass
@@ -133,9 +141,10 @@ def _calculate_max_drawdown(equity: np.ndarray) -> float:
     for i in range(len(equity)):
         if equity[i] > peak:
             peak = equity[i]
-        dd = (peak - equity[i]) / peak
-        if dd > max_dd:
-            max_dd = dd
+        if peak > 1e-20:  # evita divisão por zero
+            dd = (peak - equity[i]) / peak
+            if dd > max_dd:
+                max_dd = dd
     
     return -max_dd  # Negativo por convenção
 
@@ -239,33 +248,24 @@ def fast_evaluate_fitness(
     prices: np.ndarray,
     exit_mode: str = "holding",
     min_trades: int = 5,
-    fees: float = 0.0005
+    fees: float = 0.0005,
+    fitness_formula: str = "sharpe_simple",
 ) -> float:
     """
     Avalia fitness de uma estratégia de forma RÁPIDA.
-    
-    Esta função é ~100x mais rápida que evaluate_strategy_fitness
-    porque não usa VectorBT.
-    
-    Args:
-        strategy_func: Função da estratégia
-        data: Dict com OHLCV
-        prices: Array de preços
-        exit_mode: Modo de saída
-        min_trades: Mínimo de trades
-        fees: Taxa por trade
-        
-    Returns:
-        Fitness (Sharpe Ratio)
+
+    fitness_formula:
+    - "sharpe_simple": Sharpe + bônus/penalidade (retorno, win rate, DD extremo).
+    - "sharpe_with_dd": 0.7*Sharpe + 0.3*(1 - |max_drawdown|); controla risco de forma explícita.
     """
     try:
         # Gera sinais de entrada
         entries = strategy_func(data)
-        
+
         # Garante tamanho correto
         if len(entries) != len(prices):
             entries = np.resize(entries, len(prices))
-        
+
         # Converte para bool
         entries = np.asarray(entries)
         if entries.dtype != bool:
@@ -273,12 +273,12 @@ def fast_evaluate_fitness(
                 entries = entries > 0.5
             else:
                 entries = entries.astype(bool)
-        
+
         # Verifica se há sinais
         signal_count = np.sum(entries)
         if signal_count == 0:
             return -10.0
-        
+
         # Modo de saída
         if exit_mode == "holding":
             signal_ratio = signal_count / len(prices)
@@ -290,39 +290,43 @@ def fast_evaluate_fitness(
                 holding = 50
             else:
                 holding = 100
-            
+
             exits = np.roll(entries, holding)
             exits[:holding] = False
         else:
             exits = np.roll(entries, 1) & ~entries
             exits[0] = False
-        
+
         # Backtest rápido
         metrics = fast_backtest(prices, entries, exits, fees)
-        
+
         # Verifica trades mínimos
         if metrics.num_trades < min_trades:
             penalty = (min_trades - metrics.num_trades) / max(1, min_trades)
             return max(-5.0, -penalty * 5)
-        
-        # Fitness = Sharpe
-        fitness = metrics.sharpe_ratio
-        
-        # Bonus por boas métricas
-        if metrics.total_return > 0:
-            fitness += 0.1
-        if metrics.win_rate > 0.5:
-            fitness += 0.1
-        
-        # Penaliza drawdown extremo
-        if metrics.max_drawdown < -0.5:
-            fitness *= 0.8
-        
+
+        sharpe = float(metrics.sharpe_ratio)
+        dd = float(metrics.max_drawdown)
+
+        if fitness_formula == "sharpe_with_dd":
+            # Composto: 0.7*Sharpe + 0.3*(1 - |max_drawdown|); DD em [0,1] => termo em [0, 1]
+            dd_term = 1.0 - min(1.0, abs(dd))
+            fitness = 0.7 * sharpe + 0.3 * dd_term
+        else:
+            # sharpe_simple (comportamento original)
+            fitness = sharpe
+            if metrics.total_return > 0:
+                fitness += 0.1
+            if metrics.win_rate > 0.5:
+                fitness += 0.1
+            if dd < -0.5:
+                fitness *= 0.8
+
         # Garante valor finito
         if not np.isfinite(fitness):
             return -1.0
-        
+
         return float(fitness)
-        
+
     except Exception:
         return -100.0

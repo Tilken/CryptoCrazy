@@ -316,16 +316,16 @@ export default function IndicatorSelector({ selectedIndicators, onChange }) {
       {/* Selected Indicators */}
       <div className="card">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-medium text-gray-700 flex items-center space-x-2">
+          <h3 className="text-sm font-semibold text-slate-300 flex items-center space-x-2">
             <ChartBarIcon className="w-5 h-5" />
             <span>Indicadores Selecionados</span>
           </h3>
-          <span className="text-xs text-gray-500">{selectedIndicators.length} ativos</span>
+          <span className="text-xs text-slate-500">{selectedIndicators.length} ativos</span>
         </div>
 
         {selectedIndicators.length === 0 ? (
-          <div className="text-center py-6 text-gray-500">
-            <ChartBarIcon className="w-8 h-8 mx-auto text-gray-400 mb-2" />
+          <div className="text-center py-6 text-slate-500">
+            <ChartBarIcon className="w-8 h-8 mx-auto text-slate-500 mb-2" />
             <p className="text-sm">Nenhum indicador selecionado</p>
             <p className="text-xs mt-1">Adicione indicadores abaixo</p>
           </div>
@@ -336,14 +336,14 @@ export default function IndicatorSelector({ selectedIndicators, onChange }) {
               const isEditing = editingIndicator === indicator.id;
 
               return (
-                <div key={indicator.id} className="border border-gray-200 rounded-lg p-3">
+                <div key={indicator.id} className="border border-border rounded-lg p-3">
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
                       <div className="flex items-center space-x-2">
-                        <span className="font-medium text-gray-900 text-sm">
+                        <span className="font-medium text-slate-100 text-sm">
                           {template?.name || indicator.name || indicator.type}
                         </span>
-                        <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded">
+                        <span className="text-xs bg-surface text-slate-400 px-2 py-0.5 rounded">
                           {template?.category}
                         </span>
                       </div>
@@ -356,14 +356,14 @@ export default function IndicatorSelector({ selectedIndicators, onChange }) {
                             const value = indicator.params[param.name];
 
                             return (
-                              <div key={param.name} className="border border-gray-200 rounded p-2">
+                              <div key={param.name} className="border border-border rounded p-2">
                                 <div className="flex items-center justify-between mb-2">
-                                  <label className="block text-xs font-medium text-gray-700">
+                                  <label className="block text-xs font-medium text-slate-300">
                                     {param.label}
                                   </label>
                                   <button
                                     onClick={() => toggleRange(indicator.id, param.name)}
-                                    className="text-xs px-2 py-1 rounded bg-gray-100 hover:bg-gray-200 transition-colors"
+                                    className="text-xs px-2 py-1 rounded bg-surface hover:bg-card-hover transition-colors"
                                   >
                                     {isRange ? '📊 Range' : '🔢 Fixo'}
                                   </button>
@@ -372,7 +372,7 @@ export default function IndicatorSelector({ selectedIndicators, onChange }) {
                                 {isRange ? (
                                   <div className="grid grid-cols-3 gap-2">
                                     <div>
-                                      <label className="block text-xs text-gray-500 mb-1">Min</label>
+                                      <label className="block text-xs text-slate-500 mb-1">Min</label>
                                       <input
                                         type="number"
                                         value={value.min}
@@ -391,7 +391,7 @@ export default function IndicatorSelector({ selectedIndicators, onChange }) {
                                       />
                                     </div>
                                     <div>
-                                      <label className="block text-xs text-gray-500 mb-1">Max</label>
+                                      <label className="block text-xs text-slate-500 mb-1">Max</label>
                                       <input
                                         type="number"
                                         value={value.max}
@@ -410,7 +410,7 @@ export default function IndicatorSelector({ selectedIndicators, onChange }) {
                                       />
                                     </div>
                                     <div>
-                                      <label className="block text-xs text-gray-500 mb-1">Step</label>
+                                      <label className="block text-xs text-slate-500 mb-1">Step</label>
                                       <input
                                         type="number"
                                         value={value.step}
@@ -466,10 +466,10 @@ export default function IndicatorSelector({ selectedIndicators, onChange }) {
                             return (
                               <span
                                 key={param.name}
-                                className="text-xs text-gray-500"
+                                className="text-xs text-slate-500"
                               >
                                 {param.label}: {displayValue}
-                                {isRange && <span className="ml-1 text-blue-600">📊</span>}
+                                {isRange && <span className="ml-1 text-accent-400">📊</span>}
                               </span>
                             );
                           })}
@@ -483,7 +483,7 @@ export default function IndicatorSelector({ selectedIndicators, onChange }) {
                           onClick={() =>
                             setEditingIndicator(isEditing ? null : indicator.id)
                           }
-                          className="p-1 text-gray-400 hover:text-gray-600 rounded"
+                          className="p-1 text-slate-500 hover:text-slate-300 rounded"
                           title="Editar parâmetros"
                         >
                           <Cog6ToothIcon className="w-4 h-4" />
@@ -491,7 +491,7 @@ export default function IndicatorSelector({ selectedIndicators, onChange }) {
                       )}
                       <button
                         onClick={() => removeIndicator(indicator.id)}
-                        className="p-1 text-red-400 hover:text-red-600 rounded"
+                        className="p-1 text-red-400 hover:text-red-300 rounded"
                         title="Remover"
                       >
                         <MinusIcon className="w-4 h-4" />
@@ -507,7 +507,7 @@ export default function IndicatorSelector({ selectedIndicators, onChange }) {
 
       {/* Available Indicators */}
       <div className="card">
-        <h3 className="text-sm font-medium text-gray-700 mb-3">
+        <h3 className="text-sm font-semibold text-slate-300 mb-3">
           Adicionar Indicadores
         </h3>
 
@@ -519,21 +519,21 @@ export default function IndicatorSelector({ selectedIndicators, onChange }) {
             const isExpanded = expandedCategory === category;
 
             return (
-              <div key={category} className="border border-gray-200 rounded-lg">
+              <div key={category} className="border border-border rounded-lg">
                 <button
                   onClick={() =>
                     setExpandedCategory(isExpanded ? null : category)
                   }
-                  className="w-full px-3 py-2 flex items-center justify-between text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  className="w-full px-3 py-2 flex items-center justify-between text-sm font-semibold text-slate-300 hover:bg-card-hover"
                 >
                   <span>{category}</span>
-                  <span className="text-xs text-gray-500">
+                  <span className="text-xs text-slate-500">
                     {indicators.length} indicadores
                   </span>
                 </button>
 
                 {isExpanded && (
-                  <div className="border-t border-gray-200 p-2 space-y-1">
+                  <div className="border-t border-border p-2 space-y-1">
                     {indicators.map((indicator) => {
                       const alreadyAdded = selectedIndicators.some(
                         (i) => i.type === indicator.id,
@@ -546,13 +546,13 @@ export default function IndicatorSelector({ selectedIndicators, onChange }) {
                           disabled={alreadyAdded}
                           className={`w-full text-left px-3 py-2 rounded-md text-sm flex items-center justify-between transition-colors ${
                             alreadyAdded
-                              ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                              : 'hover:bg-primary-50 text-gray-700'
+                              ? 'bg-surface text-slate-500 cursor-not-allowed'
+                              : 'hover:bg-accent-500/10 text-slate-300'
                           }`}
                         >
                           <span>{indicator.name}</span>
                           {!alreadyAdded && (
-                            <PlusIcon className="w-4 h-4 text-primary-600" />
+                            <PlusIcon className="w-4 h-4 text-accent-400" />
                           )}
                         </button>
                       );

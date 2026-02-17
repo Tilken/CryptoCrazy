@@ -2,14 +2,8 @@
 Endpoints relacionados a dados de mercado.
 """
 
-import sys
-from pathlib import Path
-
-# Garante que o diretório PAI de `CryptoQuant/` esteja no sys.path
-# Para este arquivo (backend/api/routes/data.py), parents[4] == "CryptoCrazy"
-_root = Path(__file__).resolve().parents[4]
-if str(_root) not in sys.path:
-    sys.path.insert(0, str(_root))
+from paths import setup_paths
+setup_paths()
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel

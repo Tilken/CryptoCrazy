@@ -22,8 +22,8 @@ import {
 export default function GenerationChart({ fitnessHistory }) {
   if (!fitnessHistory || fitnessHistory.length === 0) {
     return (
-      <div className="w-full h-64 flex items-center justify-center bg-gray-50 dark:bg-gray-800 rounded-lg">
-        <p className="text-gray-500">Aguardando primeira geração...</p>
+      <div className="w-full h-64 flex items-center justify-center bg-surface rounded-lg">
+        <p className="text-slate-500">Aguardando primeira geração...</p>
       </div>
     );
   }
@@ -121,21 +121,21 @@ export default function GenerationChart({ fitnessHistory }) {
       {/* Stats Summary */}
       {chartData.length > 0 && (
         <div className="mt-4 grid grid-cols-3 gap-4 text-center">
-          <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-            <p className="text-xs text-gray-600 dark:text-gray-400">Fitness Médio</p>
-            <p className="text-lg font-bold text-blue-600">
+          <div className="p-3 bg-accent-500/10 rounded-lg">
+            <p className="text-xs text-slate-400">Fitness Médio</p>
+            <p className="text-sm font-semibold text-accent-400">
               {chartData[chartData.length - 1].avgFitness.toFixed(3)}
             </p>
           </div>
-          <div className="p-3 bg-green-50 dark:bg-green-900/20 rounded-lg">
-            <p className="text-xs text-gray-600 dark:text-gray-400">Melhor Fitness</p>
-            <p className="text-lg font-bold text-green-600">
+          <div className="p-3 bg-emerald-500/10 rounded-lg">
+            <p className="text-xs text-slate-400">Melhor Fitness</p>
+            <p className="text-sm font-semibold text-emerald-400">
               {chartData[chartData.length - 1].maxFitness.toFixed(3)}
             </p>
           </div>
-          <div className="p-3 bg-orange-50 dark:bg-orange-900/20 rounded-lg">
-            <p className="text-xs text-gray-600 dark:text-gray-400">Gerações</p>
-            <p className="text-lg font-bold text-orange-600">
+          <div className="p-3 bg-amber-500/10 rounded-lg">
+            <p className="text-xs text-slate-400">Gerações</p>
+            <p className="text-sm font-semibold text-amber-400">
               {chartData.length}
             </p>
           </div>

@@ -3,13 +3,8 @@ Data Cache Management Endpoints
 Gerencia dados históricos cached no SQLite
 """
 
-import sys
-from pathlib import Path
-
-# Garante que o diretório PAI de `CryptoQuant/` esteja no sys.path
-_root = Path(__file__).resolve().parents[4]
-if str(_root) not in sys.path:
-    sys.path.insert(0, str(_root))
+from paths import setup_paths
+setup_paths()
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -22,7 +17,10 @@ import numpy as np
 
 from database.models import MarketData
 from database.database import SessionLocal
-from database.market_data_cache import download_and_cache_historical_data
+from database.market_data_cache import (
+    download_and_cache_historical_data,
+    download_1m_and_build_timeframes,
+)
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -54,6 +52,13 @@ class DownloadRequest(BaseModel):
     symbol: str
     interval: str = "1h"
     days: int = 1460  # 4 anos
+    exchange: str = "bybit"
+
+
+class Download1mBuildRequest(BaseModel):
+    """Baixa 1m e constrói 5m, 15m, 1h, 4h, 1d por resample."""
+    symbol: str = "BTCUSDT"
+    days: int = 1460
     exchange: str = "bybit"
 
 
@@ -154,38 +159,46 @@ async def get_from_cache(request: DownloadRequest):
     logger.info(f"[DataCache] Get from cache: {request.symbol} {request.interval} ({request.days} days)")
 
     try:
-        # Tenta buscar do cache (force_update=False)
         data, prices, timestamps, issues = await download_and_cache_historical_data(
             symbol=request.symbol,
             interval=request.interval,
             days=request.days,
             exchange=request.exchange,
-            force_update=False  # Não faz download
+            force_update=False,
         )
 
         if data is None or timestamps is None or len(timestamps) == 0:
             raise HTTPException(status_code=404, detail="Dados não encontrados no cache")
 
-        # Convert numpy arrays to lists for JSON serialization
-        prices_list = prices.tolist() if hasattr(prices, 'tolist') else list(prices)
-        timestamps_list = timestamps.tolist() if hasattr(timestamps, 'tolist') else list(timestamps)
+        # Safely convert all numpy types to native Python types
+        prices_list = [float(p) for p in (prices.tolist() if hasattr(prices, 'tolist') else prices)]
+        timestamps_list = [int(t) for t in (timestamps.tolist() if hasattr(timestamps, 'tolist') else timestamps)]
 
-        # Convert OHLCV data to proper format
-        if hasattr(data, 'tolist'):
-            data_list = data.tolist()
+        # Convert OHLCV data to nested list of floats
+        if isinstance(data, dict):
+            ohlcv = []
+            keys = ["open", "high", "low", "close", "volume"]
+            n = len(timestamps_list)
+            for i in range(n):
+                row = [float(data[k][i]) for k in keys if k in data]
+                ohlcv.append(row)
         elif isinstance(data, np.ndarray):
-            data_list = data.tolist()
+            ohlcv = [[float(v) for v in row] for row in data]
         else:
-            data_list = [[float(v) for v in row] for row in data]
+            ohlcv = [[float(v) for v in row] for row in data]
 
-        # Test: Return simple response without data array
         return {
             "status": "success",
             "source": "cache",
+            "symbol": request.symbol,
+            "interval": request.interval,
             "candle_count": len(timestamps_list),
             "total_candles": len(timestamps_list),
-            "symbol": request.symbol,
-            "interval": request.interval
+            "timestamps": timestamps_list,
+            "prices": prices_list,
+            "data": ohlcv,
+            "start_date": datetime.fromtimestamp(timestamps_list[0]).isoformat() if timestamps_list else None,
+            "end_date": datetime.fromtimestamp(timestamps_list[-1]).isoformat() if timestamps_list else None,
         }
 
     except HTTPException:
@@ -193,6 +206,31 @@ async def get_from_cache(request: DownloadRequest):
     except Exception as e:
         logger.error(f"[DataCache] Erro ao buscar do cache: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Erro ao buscar cache: {str(e)}")
+
+
+@router.post("/download-1m-build")
+async def trigger_download_1m_build(request: Download1mBuildRequest):
+    """
+    Baixa dados em 1m (Bybit) e constrói 5m, 15m, 1h, 4h, 1d por resample.
+    Uma única base garante consistência entre timeframes. Pode demorar vários minutos para 4 anos.
+    """
+    try:
+        summary = await download_1m_and_build_timeframes(
+            symbol=request.symbol,
+            days=request.days,
+            exchange=request.exchange,
+            force_update=True,
+        )
+        if summary.get("error"):
+            raise HTTPException(status_code=500, detail=summary["error"])
+        return {
+            "status": "success",
+            "message": f"1m + timeframes construídos para {request.symbol}",
+            "summary": summary,
+        }
+    except Exception as e:
+        logger.error(f"[DataCache] download-1m-build failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.post("/download")
@@ -204,28 +242,33 @@ async def trigger_download(request: DownloadRequest):
     logger.info(f"[DataCache] Trigger download: {request.symbol} {request.interval} ({request.days} days)")
 
     try:
-        # Roda download em background (async)
         data, prices, timestamps, issues = await download_and_cache_historical_data(
             symbol=request.symbol,
             interval=request.interval,
             days=request.days,
             exchange=request.exchange,
-            force_update=True  # Força redownload
+            force_update=True,
         )
 
-        # Convert numpy arrays to lists for JSON serialization
-        prices_list = prices.tolist() if hasattr(prices, 'tolist') else list(prices)
-        timestamps_list = timestamps.tolist() if hasattr(timestamps, 'tolist') else list(timestamps)
+        if data is None or timestamps is None or len(timestamps) == 0:
+            raise HTTPException(status_code=500, detail="Download retornou dados vazios")
 
-        # Convert OHLCV data to proper format
-        if hasattr(data, 'tolist'):
-            data_list = data.tolist()
+        # Safely convert all numpy types to native Python types
+        prices_list = [float(p) for p in (prices.tolist() if hasattr(prices, 'tolist') else prices)]
+        timestamps_list = [int(t) for t in (timestamps.tolist() if hasattr(timestamps, 'tolist') else timestamps)]
+
+        # Convert OHLCV data
+        if isinstance(data, dict):
+            ohlcv = []
+            keys = ["open", "high", "low", "close", "volume"]
+            for i in range(len(timestamps_list)):
+                row = [float(data[k][i]) for k in keys if k in data]
+                ohlcv.append(row)
         elif isinstance(data, np.ndarray):
-            data_list = data.tolist()
+            ohlcv = [[float(v) for v in row] for row in data]
         else:
-            data_list = [[float(v) for v in row] for row in data]
+            ohlcv = [[float(v) for v in row] for row in data]
 
-        # Retorna em formato compatível
         return {
             "status": "success",
             "source": "download",
@@ -233,26 +276,22 @@ async def trigger_download(request: DownloadRequest):
             "symbol": request.symbol,
             "interval": request.interval,
             "candle_count": len(timestamps_list),
+            "total_candles": len(timestamps_list),
             "issues": issues,
-            # Adiciona stats
-            "data": data_list,
+            "data": ohlcv,
             "prices": prices_list,
             "timestamps": timestamps_list,
-            "total_candles": len(timestamps_list),
-            "start_date": datetime.fromtimestamp(timestamps_list[0]).isoformat() if len(timestamps_list) > 0 else None,
-            "end_date": datetime.fromtimestamp(timestamps_list[-1]).isoformat() if len(timestamps_list) > 0 else None,
+            "start_date": datetime.fromtimestamp(timestamps_list[0]).isoformat() if timestamps_list else None,
+            "end_date": datetime.fromtimestamp(timestamps_list[-1]).isoformat() if timestamps_list else None,
             "price_range": {
-                "current": float(prices_list[-1]) if len(prices_list) > 0 else 0,
-                "high": float(max(prices_list)) if len(prices_list) > 0 else 0,
-                "low": float(min(prices_list)) if len(prices_list) > 0 else 0,
+                "current": prices_list[-1] if prices_list else 0,
+                "high": max(prices_list) if prices_list else 0,
+                "low": min(prices_list) if prices_list else 0,
             },
-            "statistics": {
-                "mean_return": 0,
-                "volatility": 0,
-                "sharpe_estimate": 0,
-            }
         }
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"[DataCache] Erro no download: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Erro no download: {str(e)}")

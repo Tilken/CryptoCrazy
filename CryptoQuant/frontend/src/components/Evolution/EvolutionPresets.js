@@ -227,11 +227,11 @@ export default function EvolutionPresets({
   const allPresets = { ...presets, ...customPresets };
 
   return (
-    <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 mb-4">
+    <div className="card p-4 mb-4">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <BookmarkIcon className="w-5 h-5 text-blue-600" />
-          <h3 className="text-lg font-semibold text-gray-900">Presets de Configuração</h3>
+          <BookmarkIcon className="w-5 h-5 text-accent-400" />
+          <h3 className="text-sm font-semibold text-slate-100">Presets de Configuração</h3>
         </div>
         <button
           onClick={() => {
@@ -240,7 +240,7 @@ export default function EvolutionPresets({
             setNewPresetDesc('');
             setShowSaveDialog(!showSaveDialog);
           }}
-          className="flex items-center gap-1 px-3 py-1 text-sm bg-blue-600 text-white rounded hover:bg-blue-700"
+          className="flex items-center gap-1 px-3 py-1 text-sm bg-accent-600 text-white rounded hover:bg-accent-500"
         >
           <PlusIcon className="w-4 h-4" />
           Salvar Atual
@@ -249,8 +249,8 @@ export default function EvolutionPresets({
 
       {/* Save Dialog */}
       {showSaveDialog && (
-        <div className="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-          <h4 className="font-semibold text-gray-900 mb-2">
+        <div className="mb-4 p-4 bg-accent-500/10 border border-accent-500/20 rounded-lg">
+          <h4 className="font-semibold text-slate-100 mb-2">
             {editingPresetKey ? 'Editar Preset' : 'Salvar Configuração Atual'}
           </h4>
           <div className="space-y-2">
@@ -295,18 +295,18 @@ export default function EvolutionPresets({
         {Object.entries(allPresets).map(([key, preset]) => (
           <div
             key={key}
-            className={`border rounded-lg p-3 transition-all cursor-pointer hover:shadow-md ${
+            className={`border rounded-lg p-3 transition-all cursor-pointer ${
               selectedPreset === key
-                ? 'border-green-500 bg-green-50'
-                : 'border-gray-200 hover:border-blue-300'
+                ? 'border-emerald-500/30 bg-emerald-500/5'
+                : 'border-border hover:border-accent-500/30'
             }`}
             onClick={() => handleLoadPreset(key)}
           >
             <div className="flex items-start justify-between mb-2">
               <div className="flex items-center gap-2">
-                <h4 className="font-semibold text-gray-900">{preset.name}</h4>
+                <h4 className="font-semibold text-slate-100">{preset.name}</h4>
                 {selectedPreset === key && (
-                  <CheckIcon className="w-5 h-5 text-green-600" />
+                  <CheckIcon className="w-5 h-5 text-emerald-400" />
                 )}
               </div>
               {preset.custom && (
@@ -316,7 +316,7 @@ export default function EvolutionPresets({
                       e.stopPropagation();
                       handleEditPreset(key);
                     }}
-                    className="text-blue-600 hover:text-blue-800"
+                    className="text-accent-400 hover:text-accent-300"
                     title="Editar preset"
                   >
                     <PencilIcon className="w-4 h-4" />
@@ -326,7 +326,7 @@ export default function EvolutionPresets({
                       e.stopPropagation();
                       handleDeletePreset(key);
                     }}
-                    className="text-red-600 hover:text-red-800"
+                    className="text-red-400 hover:text-red-300"
                     title="Deletar preset"
                   >
                     <TrashIcon className="w-4 h-4" />
@@ -334,35 +334,35 @@ export default function EvolutionPresets({
                 </div>
               )}
             </div>
-            <p className="text-xs text-gray-600 mb-3">{preset.description}</p>
+            <p className="text-xs text-slate-400 mb-3">{preset.description}</p>
 
             {/* Config Preview */}
             <div className="grid grid-cols-2 gap-2 text-xs mb-2">
               <div className="flex items-center justify-between">
-                <span className="text-gray-500">Pop:</span>
+                <span className="text-slate-500">Pop:</span>
                 <span className="font-medium">{preset.config.population_size}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-gray-500">Gen:</span>
+                <span className="text-slate-500">Gen:</span>
                 <span className="font-medium">{preset.config.n_generations}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-gray-500">Máx Ind:</span>
+                <span className="text-slate-500">Máx Ind:</span>
                 <span className="font-medium">{preset.config.max_indicators_per_strategy}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-gray-500">Sharpe:</span>
+                <span className="text-slate-500">Sharpe:</span>
                 <span className="font-medium">{preset.config.min_sharpe}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-gray-500">Filtros:</span>
-                <span className={preset.config.use_filters ? 'text-green-600' : 'text-gray-400'}>
+                <span className="text-slate-500">Filtros:</span>
+                <span className={preset.config.use_filters ? 'text-emerald-400' : 'text-slate-500'}>
                   {preset.config.use_filters ? '✓' : '✗'}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-gray-500">Validar:</span>
-                <span className={preset.config.validate_best ? 'text-green-600' : 'text-gray-400'}>
+                <span className="text-slate-500">Validar:</span>
+                <span className={preset.config.validate_best ? 'text-emerald-400' : 'text-slate-500'}>
                   {preset.config.validate_best ? '✓' : '✗'}
                 </span>
               </div>
@@ -370,8 +370,8 @@ export default function EvolutionPresets({
 
             {/* Indicators Count */}
             {preset.indicators && (
-              <div className="text-xs bg-blue-50 rounded px-2 py-1 mb-2">
-                <span className="text-blue-700 font-medium">
+              <div className="text-xs bg-accent-500/10 rounded px-2 py-1 mb-2">
+                <span className="text-accent-400 font-medium">
                   📊 {preset.indicators.length} indicadores inclusos
                 </span>
               </div>
@@ -379,7 +379,7 @@ export default function EvolutionPresets({
 
             {/* Load Button */}
             <button
-              className="w-full mt-3 flex items-center justify-center gap-1 px-3 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700"
+              className="w-full mt-3 flex items-center justify-center gap-1 px-3 py-1 text-xs bg-accent-600 text-white rounded hover:bg-accent-500"
             >
               <ArrowDownTrayIcon className="w-3 h-3" />
               Carregar
@@ -389,7 +389,7 @@ export default function EvolutionPresets({
       </div>
 
       {/* Info */}
-      <div className="mt-3 p-2 bg-gray-50 rounded text-xs text-gray-600">
+      <div className="mt-3 p-2 bg-surface rounded text-xs text-slate-400">
         💡 <strong>Dica:</strong> Clique em um preset para carregar a configuração.
         Use "Salvar Atual" para criar seu próprio preset personalizado.
       </div>

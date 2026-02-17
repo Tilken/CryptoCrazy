@@ -2,26 +2,26 @@ import React from 'react';
 
 export default function DataTable({ data }) {
   if (!data || data.length === 0) {
-    return <div className="text-sm text-gray-500">Sem dados para exibir.</div>;
+    return <div className="text-sm text-slate-500">Sem dados para exibir.</div>;
   }
 
   return (
     <div className="overflow-x-auto">
-      <table className="min-w-full text-sm text-left text-gray-700">
-        <thead className="bg-gray-100">
+      <table className="min-w-full text-sm text-left text-slate-300">
+        <thead className="bg-surface border-b border-border">
           <tr>
-            <th className="px-3 py-2">Time</th>
-            <th className="px-3 py-2">Open</th>
-            <th className="px-3 py-2">High</th>
-            <th className="px-3 py-2">Low</th>
-            <th className="px-3 py-2">Close</th>
-            <th className="px-3 py-2">Volume</th>
+            <th className="px-3 py-2 text-slate-400">Time</th>
+            <th className="px-3 py-2 text-slate-400">Open</th>
+            <th className="px-3 py-2 text-slate-400">High</th>
+            <th className="px-3 py-2 text-slate-400">Low</th>
+            <th className="px-3 py-2 text-slate-400">Close</th>
+            <th className="px-3 py-2 text-slate-400">Volume</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="divide-y divide-border">
           {data.map((row) => (
-            <tr key={row.time} className="border-b last:border-0">
-              <td className="px-3 py-2 text-xs text-gray-500">
+            <tr key={row.time} className="hover:bg-card-hover">
+              <td className="px-3 py-2 text-xs text-slate-500">
                 {new Date(row.time * 1000).toLocaleString()}
               </td>
               <td className="px-3 py-2">{row.open.toFixed(4)}</td>

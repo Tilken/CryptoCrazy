@@ -5,12 +5,8 @@ Endpoints para otimização de portfólio (HRP, RMT, Equal Weight).
 Implements real portfolio optimization with database persistence.
 """
 
-import sys
-from pathlib import Path
-
-_root = Path(__file__).resolve().parent.parent.parent.parent
-if str(_root) not in sys.path:
-    sys.path.insert(0, str(_root))
+from paths import setup_paths
+setup_paths()
 
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,7 +15,6 @@ from typing import List, Optional, Dict
 import numpy as np
 import json
 
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 from database import get_db, crud, schemas
 
 router = APIRouter()
@@ -80,71 +75,67 @@ async def optimize_portfolio(
                 status_code=400, detail="At least 2 strategies required for optimization"
             )
 
-        # Get returns for each strategy (from backtests)
+        # Get returns for each strategy (from backtests or strategy record)
         returns_dict = {}
         for strategy in strategies:
-            # Get latest backtest for strategy
             backtests = await crud.get_backtests_by_strategy(db, strategy.id)
-            if not backtests:
-                # Use in-sample metrics if no backtest
-                if strategy.total_return is None:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"Strategy {strategy.name} has no performance data",
-                    )
-                returns_dict[strategy.name] = strategy.total_return
-            else:
-                # Use most recent backtest
+            if backtests:
                 latest = backtests[0]
                 returns_dict[strategy.name] = latest.total_return
+            elif strategy.total_return is not None:
+                returns_dict[strategy.name] = strategy.total_return
+            else:
+                # Fallback: use Sharpe as return proxy so portfolio can run (e.g. evolved strategies)
+                returns_dict[strategy.name] = (strategy.sharpe_ratio or 0) * 0.01
 
-        # Convert to returns array
+        # Convert to returns array and name list
         strategy_names = list(returns_dict.keys())
         returns_array = np.array([returns_dict[name] for name in strategy_names])
-
-        # Generate correlation matrix (simplified - in production use actual returns series)
         n = len(strategy_names)
-        # Simple correlation based on return variance
-        returns_normalized = returns_array / (np.std(returns_array) + 1e-10)
-        cov_matrix = np.outer(returns_normalized, returns_normalized)
-        cov_matrix = (cov_matrix + cov_matrix.T) / 2  # Symmetrize
-        np.fill_diagonal(cov_matrix, 1.0)
+
+        # Build returns matrix (n_assets, n_periods) for correlation and HRP
+        # Single return per strategy → replicate with noise so corrcoef is valid
+        n_periods = max(100, n * 10)
+        np.random.seed(42)
+        mock_returns = np.tile(returns_array.reshape(-1, 1), (1, n_periods))
+        mock_returns += np.random.randn(n, n_periods) * (np.std(returns_array) * 0.5 + 1e-6)
+
+        # Valid correlation matrix in [-1, 1] (for display and HRP)
+        corr_matrix = np.corrcoef(mock_returns)
+        if corr_matrix.shape != (n, n):
+            corr_matrix = np.eye(n)
+        corr_matrix = (corr_matrix + corr_matrix.T) / 2
+        np.fill_diagonal(corr_matrix, 1.0)
+        corr_matrix = np.clip(corr_matrix, -1.0, 1.0)
+
+        hrp_result = None
 
         # Apply optimization method
         if req.method == "equal_weight":
             weights = np.ones(n) / n
 
         elif req.method == "hrp":
-            # Hierarchical Risk Parity
-            from CryptoQuant.portfolio import HierarchicalRiskParity
+            from CryptoQuant.portfolio import optimize_portfolio_hrp
 
-            hrp = HierarchicalRiskParity()
-            # Convert correlation to returns matrix (mock)
-            mock_returns = np.random.multivariate_normal(
-                returns_array, cov_matrix, size=100
-            )
-            weights = hrp.optimize(mock_returns)
+            hrp_result = optimize_portfolio_hrp(mock_returns, use_rmt=True, linkage_method="ward")
+            weights = np.asarray(hrp_result["weights"]).flatten()
+            if "correlation" in hrp_result and hrp_result["correlation"] is not None:
+                c = np.asarray(hrp_result["correlation"])
+                if c.shape == (n, n):
+                    corr_matrix = np.clip(c, -1.0, 1.0)
 
         elif req.method == "rmt":
-            # Random Matrix Theory
-            from CryptoQuant.portfolio import RandomMatrixTheory
+            from CryptoQuant.portfolio import optimize_portfolio_hrp
 
-            rmt = RandomMatrixTheory()
-            # Clean correlation matrix
-            cleaned_corr = rmt.clean_correlation(cov_matrix, q_ratio=0.5)
-
-            # Use inverse variance for weights (simple approach)
-            variances = np.diag(cleaned_corr)
-            inv_var = 1.0 / (variances + 1e-10)
-            weights = inv_var / inv_var.sum()
+            hrp_result = optimize_portfolio_hrp(mock_returns, use_rmt=True, rmt_confidence=0.95)
+            weights = np.asarray(hrp_result["weights"]).flatten()
+            if "correlation" in hrp_result and hrp_result["correlation"] is not None:
+                c = np.asarray(hrp_result["correlation"])
+                if c.shape == (n, n):
+                    corr_matrix = np.clip(c, -1.0, 1.0)
 
         elif req.method == "max_sharpe":
-            # Maximum Sharpe Ratio (Markowitz)
-            sharpes = np.array([
-                s.sharpe_ratio or 0.0 for s in strategies
-            ])
-
-            # Normalize sharpes to weights (simple approach)
+            sharpes = np.array([s.sharpe_ratio or 0.0 for s in strategies])
             sharpes_pos = np.maximum(sharpes, 0)
             if sharpes_pos.sum() == 0:
                 weights = np.ones(n) / n
@@ -156,24 +147,39 @@ async def optimize_portfolio(
 
         # Apply constraints
         weights = np.clip(weights, req.min_weight, req.max_weight)
-        weights = weights / weights.sum()  # Renormalize
+        weights = weights / weights.sum()
 
         # Build allocations dict
         allocations = {name: float(w) for name, w in zip(strategy_names, weights)}
 
-        # Calculate portfolio metrics
-        portfolio_return = np.sum(weights * returns_array)
-        portfolio_sharpe = np.sum(
-            weights * np.array([s.sharpe_ratio or 0.0 for s in strategies])
-        )
+        # Portfolio metrics (weighted)
+        portfolio_return = float(np.sum(weights * returns_array))
+        portfolio_sharpe = float(np.sum(weights * np.array([s.sharpe_ratio or 0.0 for s in strategies])))
+
+        # Per-strategy breakdown (StrategyQuant-style)
+        name_to_strategy = {s.name: s for s in strategies}
+        strategies_breakdown = [
+            {
+                "id": name_to_strategy[name].id,
+                "name": name,
+                "symbol": name_to_strategy[name].symbol or "",
+                "timeframe": name_to_strategy[name].timeframe or "",
+                "sharpe_ratio": float(name_to_strategy[name].sharpe_ratio) if name_to_strategy[name].sharpe_ratio is not None else None,
+                "oos_sharpe": float(name_to_strategy[name].oos_sharpe) if name_to_strategy[name].oos_sharpe is not None else None,
+                "total_return": float(name_to_strategy[name].total_return) if name_to_strategy[name].total_return is not None else None,
+                "weight": float(allocations[name]),
+            }
+            for name in strategy_names
+        ]
 
         result = {
             "method": req.method,
             "num_strategies": n,
             "allocations": allocations,
-            "portfolio_return": float(portfolio_return),
-            "portfolio_sharpe": float(portfolio_sharpe),
-            "correlation_matrix": cov_matrix.tolist(),
+            "strategies": strategies_breakdown,
+            "portfolio_return": portfolio_return,
+            "portfolio_sharpe": portfolio_sharpe,
+            "correlation_matrix": np.clip(corr_matrix, -1.0, 1.0).tolist(),
         }
 
         # Save to database if requested
@@ -197,7 +203,7 @@ async def optimize_portfolio(
             # Update metrics
             db_portfolio.portfolio_return = portfolio_return
             db_portfolio.portfolio_sharpe = portfolio_sharpe
-            db_portfolio.correlation_matrix = json.dumps(cov_matrix.tolist())
+            db_portfolio.correlation_matrix = json.dumps(result["correlation_matrix"])
 
             await db.commit()
             await db.refresh(db_portfolio)
@@ -287,6 +293,53 @@ async def delete_portfolio(portfolio_id: int, db: AsyncSession = Depends(get_db)
     if not success:
         raise HTTPException(status_code=404, detail="Portfolio not found")
     return {"message": "Portfolio deleted successfully"}
+
+
+# ============================================================================
+# STRATEGIES LIST (for portfolio composition)
+# ============================================================================
+
+@router.get("/strategies")
+async def list_strategies(
+    db: AsyncSession = Depends(get_db),
+    limit: int = 100,
+    validated_only: bool = False,
+    ids: Optional[str] = None,
+):
+    """
+    List saved strategies (e.g. from evolution) for use in portfolio optimization.
+
+    Query params:
+    - ids: optional comma-separated strategy IDs (e.g. ids=11,12,13) to fetch only those.
+
+    Returns id, name, symbol, timeframe, sharpe_ratio, total_return, oos_sharpe
+    so the frontend can show performance of each strategy.
+    """
+    if ids:
+        id_list = [int(x.strip()) for x in ids.split(",") if x.strip()]
+        strategies = []
+        for sid in id_list:
+            s = await crud.get_strategy(db, sid)
+            if s:
+                strategies.append(s)
+    else:
+        strategies = await crud.get_strategies(db, limit=limit, validated_only=validated_only)
+
+    return {
+        "strategies": [
+            {
+                "id": s.id,
+                "name": s.name,
+                "symbol": s.symbol or "",
+                "timeframe": s.timeframe or "",
+                "sharpe_ratio": float(s.sharpe_ratio) if s.sharpe_ratio is not None else None,
+                "total_return": float(s.total_return) if s.total_return is not None else None,
+                "oos_sharpe": float(s.oos_sharpe) if s.oos_sharpe is not None else None,
+                "is_validated": s.is_validated,
+            }
+            for s in strategies
+        ]
+    }
 
 
 # ============================================================================

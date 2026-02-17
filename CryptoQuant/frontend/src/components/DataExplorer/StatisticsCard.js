@@ -9,12 +9,12 @@ export default function StatisticsCard({ title, value, subtitle, change, format 
 
   return (
     <div className="card">
-      <div className="text-sm text-gray-500 mb-1">{title}</div>
-      <div className="text-2xl font-semibold text-gray-900">{value}</div>
-      <div className="mt-1 flex items-center justify-between text-xs text-gray-500">
+      <div className="text-sm text-slate-500 mb-1">{title}</div>
+      <div className="text-2xl font-semibold text-slate-100">{value}</div>
+      <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
         <span>{subtitle}</span>
         {changeLabel && (
-          <span className={change >= 0 ? 'text-green-600' : 'text-red-600'}>
+          <span className={change >= 0 ? 'text-emerald-400' : 'text-red-400'}>
             {changeLabel}
           </span>
         )}

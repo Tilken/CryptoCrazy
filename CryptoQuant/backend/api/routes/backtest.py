@@ -5,12 +5,8 @@ Endpoints para execução e métricas de backtest.
 Supports database persistence and multiple strategy templates.
 """
 
-import sys
-from pathlib import Path
-
-_root = Path(__file__).resolve().parent.parent.parent.parent
-if str(_root) not in sys.path:
-    sys.path.insert(0, str(_root))
+from paths import setup_paths
+setup_paths()
 
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,10 +14,11 @@ from pydantic import BaseModel
 from typing import Optional, List
 from datetime import datetime
 import json
+import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 from database import get_db, crud, schemas
+from database.market_data_cache import download_and_cache_historical_data
 
 router = APIRouter()
 
@@ -50,32 +47,162 @@ class BacktestRequest(BaseModel):
     strategy_id: Optional[int] = None  # Link to strategy (if evolved)
 
 
+# Default indicators to build features when running backtest for an evolved strategy (strategy_id).
+# Must match a typical evolution run so the genome's primitives find the expected keys.
+BACKTEST_DEFAULT_INDICATORS = [
+    {"type": "bbands", "params": {"period": 20, "std": 2.0}},
+    {"type": "ema", "params": {"period": 12}},
+    {"type": "rsi", "params": {"period": 14}},
+]
+
+
 @router.post("/run")
 async def run_backtest(req: BacktestRequest, db: AsyncSession = Depends(get_db)):
     """
     Executa backtest com dados em cache ou Bybit.
-    Suporta múltiplas estratégias: SMA, RSI, MACD, Bollinger Bands.
+    - Se strategy_id for fornecido: carrega a estratégia evoluída do DB e roda backtest com ela.
+    - Caso contrário: usa template (SMA, RSI, MACD, Bollinger).
 
     Returns:
         Backtest metrics and optionally saves to database
     """
     try:
-        from CryptoQuant.data_engine import BybitDataFetcher
-        from CryptoQuant.data_engine.data_cache import get_data_cache
         from CryptoQuant.simulation.fast_backtester import fast_backtest
-        import numpy as np
 
-        # Load data
-        cache = get_data_cache()
-        data, prices, timestamps = cache.load(req.symbol, req.interval, req.days)
-        if data is None:
-            fetcher = BybitDataFetcher()
-            data, prices, timestamps = fetcher.fetch_data_for_mining(
-                symbol=req.symbol, interval=req.interval, days=req.days
+        symbol = req.symbol
+        interval = req.interval
+        days = req.days
+
+        # --- Backtest com estratégia evoluída (strategy_id) ---
+        if req.strategy_id is not None and req.strategy_id > 0:
+            strategy = await crud.get_strategy(db, req.strategy_id)
+            if not strategy:
+                raise HTTPException(status_code=404, detail=f"Strategy {req.strategy_id} not found")
+            # Use symbol/interval from strategy if stored, else request
+            symbol = strategy.symbol or req.symbol
+            interval = strategy.timeframe or req.interval
+
+            # Use unified SQLite cache (same as evolution)
+            data, prices, timestamps, _issues = await download_and_cache_historical_data(
+                symbol=symbol, interval=interval, days=days
             )
-            cache.save(req.symbol, req.interval, req.days, data, prices, timestamps)
+
+            prices = np.asarray(prices, dtype=float)
+            if isinstance(data, np.ndarray):
+                data_dict = {
+                    "open": data[:, 0],
+                    "high": data[:, 1],
+                    "low": data[:, 2],
+                    "close": data[:, 3],
+                    "volume": data[:, 4] if data.shape[1] > 4 else np.ones(len(prices)),
+                }
+            else:
+                data_dict = dict(data)
+
+            # Build features with same indicators used during evolution (from strategy metadata)
+            indicators_config = []
+            if strategy.metadata:
+                try:
+                    meta = json.loads(strategy.metadata)
+                    indicators_config = meta.get("indicators_config") or []
+                except Exception:
+                    pass
+            if not indicators_config:
+                indicators_config = BACKTEST_DEFAULT_INDICATORS
+            try:
+                from CryptoQuant.indicators import create_features_from_indicators
+                data_dict = create_features_from_indicators(data_dict, indicators_config)
+            except Exception as e:
+                pass  # keep raw OHLCV if indicators fail
+
+            # Load genome and compile
+            import pickle
+            try:
+                genome_bytes = bytes.fromhex(strategy.expression)
+                genome = pickle.loads(genome_bytes)
+            except Exception as e:
+                raise HTTPException(status_code=400, detail=f"Invalid strategy expression: {e}")
+
+            from CryptoQuant.genome import create_primitive_set, compile_to_numba
+            pset = create_primitive_set(include_physics=True, include_technical=True)
+            strategy_func = compile_to_numba(genome, pset)
+
+            # Generate entries
+            entries = strategy_func(data_dict)
+            entries = np.asarray(entries)
+            if entries.dtype != bool:
+                entries = (entries > 0.5) if np.issubdtype(entries.dtype, np.floating) else entries.astype(bool)
+            if len(entries) != len(prices):
+                entries = np.resize(entries, len(prices))
+
+            # Exit mode: holding (same as evolution)
+            signal_count = max(1, int(np.sum(entries)))
+            signal_ratio = signal_count / len(prices)
+            holding = 20
+            if signal_ratio > 0.10:
+                holding = 5
+            elif signal_ratio > 0.02:
+                holding = 20
+            elif signal_ratio > 0.005:
+                holding = 50
+            else:
+                holding = 100
+            exits = np.roll(entries, holding)
+            exits[:holding] = False
+
+            metrics = fast_backtest(prices, entries, exits, fees=req.fees)
+            result = {
+                "sharpe_ratio": float(metrics.sharpe_ratio),
+                "total_return": float(metrics.total_return),
+                "max_drawdown": float(metrics.max_drawdown),
+                "win_rate": float(metrics.win_rate),
+                "num_trades": int(metrics.num_trades),
+                "symbol": symbol,
+                "interval": interval,
+                "strategy": f"evolved:{req.strategy_id}",
+                "strategy_id": req.strategy_id,
+                "n_bars": len(prices),
+            }
+            if req.save_to_db:
+                start_date = datetime.fromtimestamp(timestamps[0])
+                end_date = datetime.fromtimestamp(timestamps[-1])
+                backtest_create = schemas.BacktestCreate(
+                    strategy_id=req.strategy_id,
+                    symbol=symbol,
+                    timeframe=interval,
+                    start_date=start_date,
+                    end_date=end_date,
+                    initial_capital=10000.0,
+                )
+                result_data = {
+                    "sharpe_ratio": result["sharpe_ratio"],
+                    "total_return": result["total_return"],
+                    "max_drawdown": result["max_drawdown"],
+                    "win_rate": result["win_rate"],
+                    "total_trades": result["num_trades"],
+                    "equity_curve": [],
+                    "trade_log": [],
+                }
+                await crud.create_backtest(db, backtest_create, result_data)
+                await db.commit()
+            return result
+
+        # --- Template strategies (SMA, RSI, MACD, Bollinger) ---
+        # Use unified SQLite cache (same as evolution)
+        data, prices, timestamps, _issues = await download_and_cache_historical_data(
+            symbol=symbol, interval=interval, days=days
+        )
 
         prices = np.asarray(prices, dtype=float)
+        # Ensure dict format for template strategies
+        if isinstance(data, np.ndarray):
+            data = {
+                "open": data[:, 0],
+                "high": data[:, 1],
+                "low": data[:, 2],
+                "close": data[:, 3],
+                "volume": data[:, 4] if data.shape[1] > 4 else np.ones(len(prices)),
+            }
         close = data["close"]
 
         # Generate signals based on strategy

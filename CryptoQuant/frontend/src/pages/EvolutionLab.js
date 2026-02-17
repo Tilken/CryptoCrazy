@@ -1,5 +1,5 @@
 /**
- * Evolution Lab - Interface para evolução genética
+ * Evolution Lab - Interface para evolucao genetica
  */
 
 import React, { useState, useEffect } from 'react';
@@ -43,42 +43,37 @@ export default function EvolutionLab() {
     validate_best: true,
     use_monte_carlo: true,
     monte_carlo_simulations: 100,
-    // Indicators
     max_indicators_per_strategy: 6,
-    // Multi-Timeframe
     use_multi_timeframe: false,
     test_timeframes: ['1h'],
-    // Continuous Mining
     continuous_mode: false,
     target_strategies: 10,
     auto_save: true,
+    fitness_formula: 'sharpe_simple',
+    max_allowed_data_gap_hours: 96.0,
   });
 
   const [selectedIndicators, setSelectedIndicators] = useState([]);
   const [localSymbol, setLocalSymbol] = useState(selectedSymbol);
   const [localInterval, setLocalInterval] = useState(selectedInterval);
-  const [selectedTaskId, setSelectedTaskId] = useState(null); // For viewing specific task
+  const [selectedTaskId, setSelectedTaskId] = useState(null);
 
-  // Helper: Parse mining stats from message
   const parseMiningStats = (message) => {
     if (!message || !message.includes('Mining:')) return {};
 
     const stats = {};
 
-    // Extract: "Mining: 3/10 estratégias"
     const approvedMatch = message.match(/Mining:\s*(\d+)\/(\d+)/);
     if (approvedMatch) {
       stats.approved_count = parseInt(approvedMatch[1], 10);
       stats.target_strategies = parseInt(approvedMatch[2], 10);
     }
 
-    // Extract: "Run 12"
     const runMatch = message.match(/Run\s+(\d+)/);
     if (runMatch) {
       stats.total_runs = parseInt(runMatch[1], 10);
     }
 
-    // Extract: "Taxa: 25.0%"
     const rateMatch = message.match(/Taxa:\s+([\d.]+)%/);
     if (rateMatch) {
       stats.approval_rate = parseFloat(rateMatch[1]);
@@ -87,12 +82,11 @@ export default function EvolutionLab() {
     return stats;
   };
 
-  // Start evolution mutation
   const startEvolutionMutation = useMutation(
     (evolutionConfig) =>
       api.evolution.start({
-        symbol: localSymbol,  // Use local values
-        interval: localInterval,  // Use local values
+        symbol: localSymbol,
+        interval: localInterval,
         days: 180,
         ...evolutionConfig,
       }),
@@ -101,21 +95,19 @@ export default function EvolutionLab() {
         const taskId = data.task_id;
 
         addEvolutionTask(taskId, {
-          symbol: localSymbol,  // Use local symbol, not global
-          interval: localInterval,  // Use local interval, not global
+          symbol: localSymbol,
+          interval: localInterval,
           ...config,
         });
 
-        // Auto-select this task for viewing
         setSelectedTaskId(taskId);
       },
       onError: (error) => {
-        alert(`Erro ao iniciar evolução: ${error.detail || error.message}`);
+        alert(`Erro ao iniciar evolucao: ${error.detail || error.message}`);
       },
     },
   );
 
-  // Subscribe to WebSocket updates for ALL active tasks
   useEffect(() => {
     if (!activeEvolutionIds || activeEvolutionIds.length === 0) return;
 
@@ -132,7 +124,7 @@ export default function EvolutionLab() {
           fitness_history: data.fitness_history,
           message: data.message,
           result: data.result,
-          ...miningStats, // Add mining stats
+          ...miningStats,
         });
       });
     });
@@ -142,7 +134,6 @@ export default function EvolutionLab() {
     };
   }, [activeEvolutionIds, subscribe, updateEvolutionTask]);
 
-  // Poll status fallback (se WebSocket falhar) - for ALL active tasks
   const activeTasksQuery = useQuery(
     ['evolutionStatus', activeEvolutionIds],
     async () => {
@@ -154,7 +145,6 @@ export default function EvolutionLab() {
           return { taskId, data, error: null };
         } catch (error) {
           console.error(`Error fetching status for ${taskId}:`, error);
-          // Check if it's a 404 (task not found)
           const is404 = error?.status === 404 || error?.detail?.includes('not found');
           return { taskId, data: null, error: is404 ? '404' : 'other' };
         }
@@ -164,12 +154,11 @@ export default function EvolutionLab() {
     },
     {
       enabled: activeEvolutionIds && activeEvolutionIds.length > 0,
-      refetchInterval: 2000, // Poll every 2 seconds
+      refetchInterval: 2000,
       onSuccess: (results) => {
         if (!results) return;
 
         results.forEach(({ taskId, data, error }) => {
-          // If task not found (404), automatically remove it
           if (error === '404') {
             console.log(`Task ${taskId} not found (404), removing from active list`);
             removeEvolutionTask(taskId);
@@ -199,21 +188,21 @@ export default function EvolutionLab() {
   const handleStartEvolution = () => {
     if (startEvolutionMutation.isLoading) return;
 
-    let message = `Iniciar evolução genética?\n\n` +
+    let message = `Iniciar evolucao genetica?\n\n` +
       `Symbol: ${localSymbol}\n` +
       `Interval: ${localInterval}\n` +
-      `População: ${config.population_size}\n` +
-      `Gerações: ${config.n_generations}\n` +
+      `Populacao: ${config.population_size}\n` +
+      `Geracoes: ${config.n_generations}\n` +
       `Indicadores: ${selectedIndicators.length}\n`;
 
     if (config.continuous_mode) {
-      message += `\n🔄 CONTINUOUS MINING ATIVO\n` +
-        `Target: ${config.target_strategies} estratégias aprovadas\n` +
-        `Auto-save: ${config.auto_save ? 'Sim' : 'Não'}\n\n` +
-        `O mining vai rodar em loop até atingir o target.\n` +
-        `Isso pode levar vários minutos.`;
+      message += `\nCONTINUOUS MINING ATIVO\n` +
+        `Target: ${config.target_strategies} estrategias aprovadas\n` +
+        `Auto-save: ${config.auto_save ? 'Sim' : 'Nao'}\n\n` +
+        `O mining vai rodar em loop ate atingir o target.\n` +
+        `Isso pode levar varios minutos.`;
     } else {
-      message += `\nIsso pode levar vários minutos.`;
+      message += `\nIsso pode levar varios minutos.`;
     }
 
     const confirmed = window.confirm(message);
@@ -241,11 +230,9 @@ export default function EvolutionLab() {
     setSelectedIndicators(presetIndicators);
   };
 
-  // Get task to display: selectedTaskId or the most recent active one
   const displayTaskId = selectedTaskId || (activeEvolutionIds && activeEvolutionIds[activeEvolutionIds.length - 1]);
   const activeTask = displayTaskId ? evolutionTasks[displayTaskId] : null;
 
-  // Auto-select most recent task if none selected
   useEffect(() => {
     if (!selectedTaskId && activeEvolutionIds && activeEvolutionIds.length > 0) {
       setSelectedTaskId(activeEvolutionIds[activeEvolutionIds.length - 1]);
@@ -253,8 +240,7 @@ export default function EvolutionLab() {
   }, [activeEvolutionIds, selectedTaskId]);
 
   const handleClearAll = () => {
-    if (window.confirm('Limpar todas as evoluções ativas? Isso vai remover todas as tasks em execução.')) {
-      // Clear all active tasks
+    if (window.confirm('Limpar todas as evolucoes ativas? Isso vai remover todas as tasks em execucao.')) {
       activeEvolutionIds.forEach((taskId) => {
         removeEvolutionTask(taskId);
       });
@@ -262,22 +248,22 @@ export default function EvolutionLab() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-[1600px]">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Evolution Lab</h1>
-          <p className="text-gray-500 mt-1">
-            Evolução genética de estratégias com validação rigorosa
+          <h1 className="text-xl font-semibold text-slate-100">Evolution Lab</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Evolucao genetica de estrategias com validacao rigorosa
           </p>
         </div>
         {activeEvolutionIds && activeEvolutionIds.length > 0 && (
           <button
             onClick={handleClearAll}
-            className="btn btn-secondary text-sm"
-            title="Limpar todas as evoluções ativas (use se estiver travado)"
+            className="btn btn-danger text-xs"
+            title="Limpar todas as evolucoes ativas"
           >
-            🗑️ Limpar Tudo
+            Limpar Tudo
           </button>
         )}
       </div>
@@ -291,7 +277,7 @@ export default function EvolutionLab() {
       {/* Main content */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Sidebar - Cache & Indicators */}
-        <div className="lg:col-span-3 space-y-6">
+        <div className="lg:col-span-3 space-y-4">
           <CacheSelector
             selectedSymbol={localSymbol}
             selectedInterval={localInterval}
@@ -305,7 +291,7 @@ export default function EvolutionLab() {
         </div>
 
         {/* Center - Configuration */}
-        <div className="lg:col-span-3">
+        <div className="lg:col-span-3 space-y-4">
           <EvolutionPresets
             currentConfig={config}
             currentIndicators={selectedIndicators}
@@ -323,7 +309,7 @@ export default function EvolutionLab() {
         </div>
 
         {/* Right - Progress & Results */}
-        <div className="lg:col-span-6 space-y-6">
+        <div className="lg:col-span-6 space-y-4">
           {/* Progress */}
           {activeTask && (
             <EvolutionProgress
@@ -333,8 +319,7 @@ export default function EvolutionLab() {
                   await api.evolution.cancel(displayTaskId);
                   updateEvolutionTask(displayTaskId, { status: 'cancelled' });
                 } catch (e) {
-                  // log silencioso, UI já marca como cancelado via polling/WS
-                  console.error('Erro ao cancelar evolução', e);
+                  console.error('Erro ao cancelar evolucao', e);
                 }
               }}
             />
@@ -348,8 +333,8 @@ export default function EvolutionLab() {
             />
           )}
 
-          {/* Rejection Stats */}
-          {activeTask && activeTask.status === 'running' && (
+          {/* Rejection Stats (running or completed so user sees why 0 approved) */}
+          {activeTask && (activeTask.status === 'running' || activeTask.status === 'completed') && (
             <RejectionStats task={activeTask} />
           )}
 
@@ -365,10 +350,10 @@ export default function EvolutionLab() {
 
           {/* Empty state */}
           {!activeTask && (
-            <div className="card text-center py-12">
-              <div className="text-gray-400 mb-4">
+            <div className="card text-center py-16">
+              <div className="mx-auto w-12 h-12 rounded-xl bg-accent-500/10 flex items-center justify-center mb-4">
                 <svg
-                  className="mx-auto h-12 w-12"
+                  className="w-6 h-6 text-accent-400"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
@@ -376,16 +361,16 @@ export default function EvolutionLab() {
                   <path
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    strokeWidth={2}
+                    strokeWidth={1.5}
                     d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
                   />
                 </svg>
               </div>
-              <h3 className="text-lg font-medium text-gray-900 mb-2">
-                Nenhuma evolução ativa
+              <h3 className="text-sm font-medium text-slate-300 mb-1">
+                Nenhuma evolucao ativa
               </h3>
-              <p className="text-gray-500">
-                Configure os parâmetros à esquerda e clique em &quot;Iniciar Evolução&quot;
+              <p className="text-xs text-slate-500">
+                Configure os parametros e clique em &quot;Iniciar Evolucao&quot;
               </p>
             </div>
           )}
@@ -394,4 +379,3 @@ export default function EvolutionLab() {
     </div>
   );
 }
-

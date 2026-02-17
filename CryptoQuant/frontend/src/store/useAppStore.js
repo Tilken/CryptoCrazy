@@ -108,11 +108,12 @@ export const useAppStore = create(
       }),
       {
         name: 'cryptoquant-storage',
+        // Do NOT persist evolutionTasks: they grow unbounded (fitness_history) and cause QuotaExceededError.
+        // activeEvolutionIds is persisted so after refresh we can still poll and refill evolutionTasks in memory.
         partialize: (state) => ({
           selectedSymbol: state.selectedSymbol,
           selectedInterval: state.selectedInterval,
           sidebarOpen: state.sidebarOpen,
-          evolutionTasks: state.evolutionTasks,
           activeEvolutionIds: state.activeEvolutionIds,
         }),
       },

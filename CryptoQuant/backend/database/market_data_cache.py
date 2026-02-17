@@ -1,11 +1,12 @@
 """
 Market Data Cache System
-Gerencia download, armazenamento e validação de dados históricos
+Gerencia download, armazenamento e validação de dados históricos.
+Suporta base 1m: baixe 1m e construa 5m, 15m, 1h, 4h, 1d por resample.
 """
 
 import logging
 from datetime import datetime, timedelta
-from typing import Tuple, List, Optional
+from typing import Tuple, List, Optional, Dict
 import numpy as np
 import pandas as pd
 from sqlalchemy import select, and_
@@ -15,6 +16,65 @@ from .models import MarketData
 from .database import SessionLocal
 
 logger = logging.getLogger(__name__)
+
+# Mapeamento intervalo -> regra pandas para resample
+RESAMPLE_RULES = {
+    "1m": "1min",
+    "5m": "5min",
+    "15m": "15min",
+    "1h": "1h",
+    "4h": "4h",
+    "1d": "1D",
+}
+
+
+def resample_ohlcv(
+    data: Dict[str, np.ndarray],
+    timestamps: np.ndarray,
+    to_interval: str,
+) -> Tuple[Dict[str, np.ndarray], np.ndarray]:
+    """
+    Agrega OHLCV de 1m para um timeframe maior (5m, 15m, 1h, 4h, 1d).
+    open=first, high=max, low=min, close=last, volume=sum.
+
+    Returns:
+        (data_dict, timestamps_array)
+    """
+    rule = RESAMPLE_RULES.get(to_interval)
+    if not rule:
+        raise ValueError(f"Intervalo não suportado para resample: {to_interval}")
+
+    df = pd.DataFrame({
+        "open": data["open"],
+        "high": data["high"],
+        "low": data["low"],
+        "close": data["close"],
+        "volume": data["volume"],
+    }, index=pd.to_datetime(timestamps, unit="s"))
+    df.index.name = "timestamp"
+
+    resampled = df.resample(rule).agg({
+        "open": "first",
+        "high": "max",
+        "low": "min",
+        "close": "last",
+        "volume": "sum",
+    }).dropna(how="all")
+
+    if len(resampled) == 0:
+        raise ValueError(f"Resample para {to_interval} gerou 0 candles")
+
+    ts_out = resampled.index.astype("int64") // 10**9
+    return (
+        {
+            "open": resampled["open"].values,
+            "high": resampled["high"].values,
+            "low": resampled["low"].values,
+            "close": resampled["close"].values,
+            "volume": resampled["volume"].values,
+        },
+        ts_out.values,
+    )
 
 
 class DataQualityError(Exception):
@@ -271,6 +331,90 @@ async def download_and_cache_historical_data(
     logger.info(f"[Cache] Salvos {saved} candles no database")
 
     return data, prices, timestamps, issues
+
+
+async def download_1m_and_build_timeframes(
+    symbol: str,
+    days: int = 1460,
+    exchange: str = "bybit",
+    force_update: bool = False,
+) -> Dict:
+    """
+    Baixa dados em 1m e constrói 5m, 15m, 1h, 4h, 1d por resample.
+    Uma única fonte (1m) garante consistência entre timeframes.
+
+    Returns:
+        Dict com summary: { "1m": candle_count, "5m": ..., "issues": [...] }
+    """
+    from CryptoQuant.data_engine import BybitDataFetcher
+
+    logger.info(f"[Cache] Download 1m + build timeframes: {symbol} ({days} dias)")
+
+    fetcher = BybitDataFetcher()
+    data_1m, prices_1m, timestamps_1m = fetcher.fetch_data_for_mining(
+        symbol=symbol,
+        interval="1m",
+        days=days,
+    )
+
+    if data_1m is None or len(timestamps_1m) < 100:
+        return {"error": "Dados 1m insuficientes", "symbol": symbol}
+
+    timestamps_list = timestamps_1m.tolist() if hasattr(timestamps_1m, "tolist") else list(timestamps_1m)
+    is_valid, issues = await validate_data_quality(timestamps_list, "1m", symbol)
+    if issues:
+        logger.warning(f"[Cache] Problemas 1m: {issues}")
+
+    summary = {}
+    # Salva 1m
+    candles_1m = []
+    n = len(timestamps_1m)
+    if isinstance(data_1m, dict):
+        for i in range(n):
+            candles_1m.append({
+                "timestamp": int(timestamps_1m[i]),
+                "open": float(data_1m["open"][i]),
+                "high": float(data_1m["high"][i]),
+                "low": float(data_1m["low"][i]),
+                "close": float(data_1m["close"][i]),
+                "volume": float(data_1m["volume"][i]),
+            })
+    else:
+        for i in range(n):
+            candles_1m.append({
+                "timestamp": int(timestamps_1m[i]),
+                "open": float(data_1m[i][0]),
+                "high": float(data_1m[i][1]),
+                "low": float(data_1m[i][2]),
+                "close": float(data_1m[i][3]),
+                "volume": float(data_1m[i][4]),
+            })
+    saved_1m = await cache_market_data(symbol, "1m", candles_1m, exchange)
+    summary["1m"] = saved_1m
+
+    # Resample e salva os demais
+    for interval in ["5m", "15m", "1h", "4h", "1d"]:
+        try:
+            data_tf, ts_tf = resample_ohlcv(data_1m, timestamps_1m, interval)
+            candles_tf = []
+            for i in range(len(ts_tf)):
+                candles_tf.append({
+                    "timestamp": int(ts_tf[i]),
+                    "open": float(data_tf["open"][i]),
+                    "high": float(data_tf["high"][i]),
+                    "low": float(data_tf["low"][i]),
+                    "close": float(data_tf["close"][i]),
+                    "volume": float(data_tf["volume"][i]),
+                })
+            saved_tf = await cache_market_data(symbol, interval, candles_tf, exchange)
+            summary[interval] = saved_tf
+            logger.info(f"[Cache] {interval}: {saved_tf} candles (resample)")
+        except Exception as e:
+            logger.warning(f"[Cache] Resample {interval} falhou: {e}")
+            summary[interval] = 0
+
+    summary["issues"] = issues if issues else []
+    return summary
 
 
 async def prepopulate_cache(symbols: List[str] = None, days: int = 1460):

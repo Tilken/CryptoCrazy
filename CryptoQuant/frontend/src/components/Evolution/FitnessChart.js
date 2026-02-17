@@ -19,11 +19,11 @@ import {
 export default function FitnessChart({ evolutionData, currentGeneration }) {
   if (!evolutionData || evolutionData.length === 0) {
     return (
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">
-          📈 Evolução do Fitness
+      <div className="card">
+        <h3 className="text-sm font-semibold text-slate-100 mb-4">
+          Evolução do Fitness
         </h3>
-        <div className="flex items-center justify-center h-64 text-gray-400">
+        <div className="flex items-center justify-center h-64 text-slate-500">
           <div className="text-center">
             <p className="text-sm">Inicie uma evolução para ver o gráfico</p>
           </div>
@@ -78,8 +78,8 @@ export default function FitnessChart({ evolutionData, currentGeneration }) {
   const CustomTooltip = ({ active, payload, label }) => {
     if (active && payload && payload.length) {
       return (
-        <div className="bg-white border border-gray-200 rounded-lg shadow-lg p-3">
-          <p className="font-semibold text-gray-900 mb-2">Geração {label}</p>
+        <div className="bg-card border border-border rounded-lg p-3">
+          <p className="font-semibold text-slate-100 mb-2">Geração {label}</p>
           {payload.map((entry, index) => (
             <p key={index} style={{ color: entry.color }} className="text-sm">
               {entry.name}: {entry.value.toFixed(4)}
@@ -92,17 +92,17 @@ export default function FitnessChart({ evolutionData, currentGeneration }) {
   };
 
   return (
-    <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+    <div className="card">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-gray-900">
-          📈 Evolução do Fitness
+        <h3 className="text-sm font-semibold text-slate-100">
+          Evolução do Fitness
         </h3>
         <div className="flex items-center gap-4 text-sm">
           <div className="text-right">
-            <span className="text-gray-500">Melhoria:</span>
+            <span className="text-slate-500">Melhoria:</span>
             <span
               className={`ml-2 font-semibold ${
-                improvement > 0 ? 'text-green-600' : 'text-red-600'
+                improvement > 0 ? 'text-emerald-400' : 'text-red-400'
               }`}
             >
               {improvement > 0 ? '+' : ''}
@@ -117,17 +117,17 @@ export default function FitnessChart({ evolutionData, currentGeneration }) {
           data={chartData}
           margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
         >
-          <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+          <CartesianGrid strokeDasharray="3 3" stroke="#2a3040" />
           <XAxis
             dataKey="generation"
             label={{ value: 'Geração', position: 'insideBottom', offset: -5 }}
-            stroke="#6b7280"
+            stroke="#4b5563"
             interval="preserveStartEnd"
             minTickGap={30}
           />
           <YAxis
             label={{ value: 'Fitness', angle: -90, position: 'insideLeft' }}
-            stroke="#6b7280"
+            stroke="#4b5563"
           />
           <Tooltip content={<CustomTooltip />} />
           <Legend
@@ -169,28 +169,28 @@ export default function FitnessChart({ evolutionData, currentGeneration }) {
       </ResponsiveContainer>
 
       {/* Statistics */}
-      <div className="grid grid-cols-4 gap-4 mt-4 pt-4 border-t border-gray-200">
+      <div className="grid grid-cols-4 gap-4 mt-4 pt-4 border-t border-border">
         <div className="text-center">
-          <div className="text-xs text-gray-500 mb-1">Gerações</div>
-          <div className="text-lg font-semibold text-gray-900">
+          <div className="text-xs text-slate-500 mb-1">Gerações</div>
+          <div className="text-sm font-semibold text-slate-100">
             {lastGen.generation + 1}
           </div>
         </div>
         <div className="text-center">
-          <div className="text-xs text-gray-500 mb-1">Melhor Fitness</div>
-          <div className="text-lg font-semibold text-green-600">
+          <div className="text-xs text-slate-500 mb-1">Melhor Fitness</div>
+          <div className="text-sm font-semibold text-emerald-400">
             {lastGen.best_fitness.toFixed(4)}
           </div>
         </div>
         <div className="text-center">
-          <div className="text-xs text-gray-500 mb-1">Fitness Médio</div>
-          <div className="text-lg font-semibold text-blue-600">
+          <div className="text-xs text-slate-500 mb-1">Fitness Médio</div>
+          <div className="text-sm font-semibold text-accent-400">
             {lastGen.avg_fitness.toFixed(4)}
           </div>
         </div>
         <div className="text-center">
-          <div className="text-xs text-gray-500 mb-1">Convergência</div>
-          <div className="text-lg font-semibold text-gray-700">
+          <div className="text-xs text-slate-500 mb-1">Convergência</div>
+          <div className="text-sm font-semibold text-slate-300">
             {((lastGen.best_fitness / lastGen.avg_fitness) * 100).toFixed(0)}%
           </div>
         </div>
