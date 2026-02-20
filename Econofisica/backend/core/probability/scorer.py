@@ -1,0 +1,247 @@
+"""
+Motor de scoring probabilístico para trades.
+
+Combina features físicas em P(win) usando regressão logística estilo Bayesiano.
+
+P(win) = sigmoid(w0 + Σ wi × fi(x))
+
+Features normalizadas [-1, +1]:
+  f_hurst    = (H - 0.5) * 2          → positivo = trending, negativo = mean-rev
+  f_entropy  = -(entropy - 0.5) * 2   → negativo = caótico (penaliza)
+  f_kalman   = desvio_kalman norm      → desvio do preço justo (ajustado por direção)
+  f_dfa      = (dfa_alpha - 0.5) * 2
+  f_vol      = -(vol_ratio - 1.0)     → alta vol penaliza
+  f_stability = regime_stability * 2 - 1
+  f_tsallis  = -(tsallis - 0.5) * 2  → alta complexidade penaliza
+  f_lyapunov = -lyapunov_norm         → alto caos penaliza (já normalizado)
+  f_psd      = clip((beta-1)/1, -1,1) → pink noise favorece
+"""
+import numpy as np
+from dataclasses import dataclass
+from typing import Optional
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+def _sigmoid(x: float) -> float:
+    """Função sigmoide numericamente estável."""
+    x = float(np.clip(x, -20, 20))
+    return 1.0 / (1.0 + np.exp(-x))
+
+
+@dataclass
+class ScorerWeights:
+    """Pesos do modelo probabilístico."""
+    w0: float = 0.0           # Bias (prior neutro)
+    w_hurst: float = 0.8      # Hurst favorece regime persistente
+    w_entropy: float = -0.6   # Alta entropia penaliza
+    w_kalman: float = 0.5     # Desvio de Kalman favorece entradas
+    w_dfa: float = 0.7        # DFA complementa Hurst (mais robusto)
+    w_vol: float = -0.4       # Alta vol penaliza
+    w_stability: float = 0.6  # Estabilidade de regime favorece
+    # Novas features: astronomia / oceanografia
+    w_tsallis: float = 0.4    # Entropia de Tsallis (alta = caótico → penaliza)
+    w_lyapunov: float = -0.5  # Lyapunov (alto = caótico → penaliza)
+    w_psd: float = 0.3        # PSD beta (pink noise ≈ 1 → favorece)
+    # Quant Research
+    w_autocorr: float = 0.0   # Autocorrelacao (evolvido pelo DE)
+
+
+class TradeScorer:
+    """
+    Combina features físicas em P(win) usando pesos aprendidos.
+
+    Priors físicos iniciais:
+    - Trending + DFA alto → favorece seguir tendência
+    - Alta entropia / Tsallis → reduz P(win)
+    - Lévy tail baixo (caudas pesadas) → penalidade de risco
+    - Alta volatilidade → penaliza entrada
+    - Lyapunov positivo (caos) → penaliza
+    - PSD beta ≈ 1 (pink noise) → mercado com estrutura útil
+    """
+
+    def __init__(self, weights: Optional[ScorerWeights] = None):
+        self.weights = weights or ScorerWeights()
+
+    def _extract_features(self, features: dict, action: str) -> dict:
+        """Normaliza features para [-1, +1] e ajusta por direção da ação."""
+        hurst = float(features.get("hurst", 0.5))
+        entropy = float(features.get("entropy", 0.5))
+        dfa_alpha = float(features.get("dfa_alpha", 0.5))
+        vol_ratio = float(features.get("vol_ratio", 1.0))
+        regime_stability = float(features.get("regime_stability", 0.5))
+
+        # Kalman: preço abaixo do justo → favorece compra, acima → favorece venda
+        kalman_deviation = float(features.get("kalman_deviation", 0.0))
+        if action == "buy":
+            f_kalman = float(np.clip(-kalman_deviation, -1.0, 1.0))
+        elif action == "sell":
+            f_kalman = float(np.clip(kalman_deviation, -1.0, 1.0))
+        else:
+            f_kalman = 0.0
+
+        f_hurst = float(np.clip((hurst - 0.5) * 2, -1.0, 1.0))
+        f_entropy = float(np.clip(-(entropy - 0.5) * 2, -1.0, 1.0))
+        f_dfa = float(np.clip((dfa_alpha - 0.5) * 2, -1.0, 1.0))
+        f_vol = float(np.clip(-(vol_ratio - 1.0), -1.0, 1.0))
+        f_stability = float(np.clip(regime_stability * 2 - 1, -1.0, 1.0))
+
+        # Penalidade por Lévy tail pesado (α < 2 → caudas extremas frequentes)
+        levy_tail = float(features.get("levy_tail", 3.0))
+        levy_penalty = float(np.clip((2.0 - levy_tail) / 2.0, -1.0, 0.0))
+
+        # ── Novas features (astronomia / oceanografia) ──────────────────────
+        # Tsallis: alta entropia = alta complexidade = penaliza
+        tsallis = float(features.get("tsallis_entropy", 0.5))
+        f_tsallis = float(np.clip(-(tsallis - 0.5) * 2, -1.0, 1.0))
+
+        # Lyapunov: já normalizado [-1, 1]; positivo = caótico = ruim
+        lyapunov = float(features.get("lyapunov_exponent", 0.0))
+        f_lyapunov = float(np.clip(-lyapunov, -1.0, 1.0))
+
+        # PSD beta: beta=1 (rosa) é ótimo → f_psd=0; beta<1 (branco) → negativo;
+        # beta=2 (marrom) → positivo (persistência moderada favorece)
+        psd_beta = float(features.get("psd_beta", 1.0))
+        f_psd = float(np.clip((psd_beta - 1.0) / 1.5, -1.0, 1.0))
+
+        # Autocorrelação: positiva = momentum (buy favorecido se trending),
+        # negativa = mean-reversion (buy favorecido se reversing)
+        autocorr = float(features.get("autocorrelation", 0.0))
+        if action == "buy":
+            f_autocorr = float(np.clip(autocorr * 2.0, -1.0, 1.0))
+        elif action == "sell":
+            f_autocorr = float(np.clip(-autocorr * 2.0, -1.0, 1.0))
+        else:
+            f_autocorr = 0.0
+
+        return {
+            "f_hurst": f_hurst,
+            "f_entropy": f_entropy,
+            "f_kalman": f_kalman,
+            "f_dfa": f_dfa,
+            "f_vol": f_vol,
+            "f_stability": f_stability,
+            "levy_penalty": levy_penalty,
+            "f_tsallis": f_tsallis,
+            "f_lyapunov": f_lyapunov,
+            "f_psd": f_psd,
+            "f_autocorr": f_autocorr,
+        }
+
+    def score(self, features: dict, action: str) -> tuple:
+        """
+        Calcula P(win) para a ação proposta dado o contexto de mercado.
+
+        Args:
+            features: Dict com hurst, entropy, dfa_alpha, vol_ratio,
+                      regime_stability, levy_tail, kalman_deviation,
+                      tsallis_entropy, lyapunov_exponent, psd_beta
+            action: "buy" | "sell" | "hold"
+
+        Returns:
+            (p_win, contributions): probabilidade e contribuição de cada feature
+        """
+        if action == "hold":
+            return 0.5, {}
+
+        w = self.weights
+        f = self._extract_features(features, action)
+
+        logit = (
+            w.w0
+            + w.w_hurst * f["f_hurst"]
+            + w.w_entropy * f["f_entropy"]
+            + w.w_kalman * f["f_kalman"]
+            + w.w_dfa * f["f_dfa"]
+            + w.w_vol * f["f_vol"]
+            + w.w_stability * f["f_stability"]
+            + 1.0 * f["levy_penalty"]
+            + w.w_tsallis * f["f_tsallis"]
+            + w.w_lyapunov * f["f_lyapunov"]
+            + w.w_psd * f["f_psd"]
+            + w.w_autocorr * f["f_autocorr"]
+        )
+
+        p_win = _sigmoid(logit)
+
+        contributions = {
+            "hurst": round(w.w_hurst * f["f_hurst"], 4),
+            "entropy": round(w.w_entropy * f["f_entropy"], 4),
+            "kalman": round(w.w_kalman * f["f_kalman"], 4),
+            "dfa": round(w.w_dfa * f["f_dfa"], 4),
+            "vol_regime": round(w.w_vol * f["f_vol"], 4),
+            "regime_stability": round(w.w_stability * f["f_stability"], 4),
+            "levy_risk": round(f["levy_penalty"], 4),
+            "tsallis": round(w.w_tsallis * f["f_tsallis"], 4),
+            "lyapunov": round(w.w_lyapunov * f["f_lyapunov"], 4),
+            "psd_beta": round(w.w_psd * f["f_psd"], 4),
+            "autocorr": round(w.w_autocorr * f["f_autocorr"], 4),
+        }
+
+        return round(float(p_win), 4), contributions
+
+    def update_weights(self, trade_outcomes: list, learning_rate: float = 0.01):
+        """
+        Atualiza pesos via gradient descent com base em trades históricos.
+
+        Args:
+            trade_outcomes: Lista de {features, action, outcome (0 ou 1), p_win_predicted}
+            learning_rate: Taxa de aprendizado
+        """
+        if not trade_outcomes:
+            return
+
+        w = self.weights
+
+        for outcome_data in trade_outcomes:
+            features = outcome_data.get("features", {})
+            action = outcome_data.get("action", "hold")
+            y = float(outcome_data.get("outcome", 0))
+            p = float(outcome_data.get("p_win_predicted", 0.5))
+
+            if action == "hold":
+                continue
+
+            f = self._extract_features(features, action)
+            error = y - p  # Gradiente do log-likelihood binário
+
+            w.w0 += learning_rate * error
+            w.w_hurst += learning_rate * error * f["f_hurst"]
+            w.w_entropy += learning_rate * error * f["f_entropy"]
+            w.w_kalman += learning_rate * error * f["f_kalman"]
+            w.w_dfa += learning_rate * error * f["f_dfa"]
+            w.w_vol += learning_rate * error * f["f_vol"]
+            w.w_stability += learning_rate * error * f["f_stability"]
+            w.w_tsallis += learning_rate * error * f["f_tsallis"]
+            w.w_lyapunov += learning_rate * error * f["f_lyapunov"]
+            w.w_psd += learning_rate * error * f["f_psd"]
+            w.w_autocorr += learning_rate * error * f["f_autocorr"]
+
+        logger.info(f"Pesos atualizados com {len(trade_outcomes)} trades")
+
+    def get_weights_dict(self) -> dict:
+        """Serializa pesos para JSON."""
+        w = self.weights
+        return {
+            "w0": w.w0, "w_hurst": w.w_hurst, "w_entropy": w.w_entropy,
+            "w_kalman": w.w_kalman, "w_dfa": w.w_dfa, "w_vol": w.w_vol,
+            "w_stability": w.w_stability, "w_tsallis": w.w_tsallis,
+            "w_lyapunov": w.w_lyapunov, "w_psd": w.w_psd,
+            "w_autocorr": w.w_autocorr,
+        }
+
+    def load_weights_dict(self, d: dict):
+        """Carrega pesos de um dict."""
+        w = self.weights
+        w.w0 = float(d.get("w0", w.w0))
+        w.w_hurst = float(d.get("w_hurst", w.w_hurst))
+        w.w_entropy = float(d.get("w_entropy", w.w_entropy))
+        w.w_kalman = float(d.get("w_kalman", w.w_kalman))
+        w.w_dfa = float(d.get("w_dfa", w.w_dfa))
+        w.w_vol = float(d.get("w_vol", w.w_vol))
+        w.w_stability = float(d.get("w_stability", w.w_stability))
+        w.w_tsallis = float(d.get("w_tsallis", w.w_tsallis))
+        w.w_lyapunov = float(d.get("w_lyapunov", w.w_lyapunov))
+        w.w_psd = float(d.get("w_psd", w.w_psd))
+        w.w_autocorr = float(d.get("w_autocorr", w.w_autocorr))

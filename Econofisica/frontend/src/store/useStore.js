@@ -1,0 +1,175 @@
+/**
+ * Estado global usando Zustand.
+ *
+ * Mantém:
+ *   - Lista de robôs com status em tempo real
+ *   - Conexão WebSocket global
+ *   - Eventos recentes
+ *   - Estado da Evolution Engine (persiste entre navegações)
+ */
+import { create } from 'zustand';
+import { createWebSocket, evolutionAPI } from '../services/api';
+
+const useStore = create((set, get) => ({
+  // ── Robôs ────────────────────────────────────────────────────────────────
+  robots: [],
+  setRobots: (robots) => set({ robots }),
+  updateRobotStats: (robotId, stats) =>
+    set((state) => ({
+      robots: state.robots.map((r) =>
+        r.id === robotId ? { ...r, realtime_stats: stats } : r
+      ),
+    })),
+
+  // ── WebSocket ────────────────────────────────────────────────────────────
+  ws: null,
+  wsConnected: false,
+  recentEvents: [],   // últimos N eventos recebidos
+
+  connectWebSocket: () => {
+    const existing = get().ws;
+    if (existing && existing.readyState === WebSocket.OPEN) return;
+
+    const ws = createWebSocket();
+
+    ws.onopen = () => {
+      set({ ws, wsConnected: true });
+      console.log('[WS] Conectado');
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data);
+        get()._handleWsMessage(msg);
+      } catch (e) {
+        // ignora mensagens não-JSON (pong, etc.)
+      }
+    };
+
+    ws.onclose = () => {
+      set({ wsConnected: false });
+      console.log('[WS] Desconectado — reconectando em 5s...');
+      setTimeout(() => get().connectWebSocket(), 5000);
+    };
+
+    ws.onerror = (err) => {
+      console.error('[WS] Erro:', err);
+    };
+
+    set({ ws });
+  },
+
+  disconnectWebSocket: () => {
+    const ws = get().ws;
+    if (ws) ws.close();
+    set({ ws: null, wsConnected: false });
+  },
+
+  _handleWsMessage: (msg) => {
+    const { event, robot_id, data } = msg;
+
+    // Adiciona ao log de eventos recentes
+    set((state) => ({
+      recentEvents: [{ event, robot_id, data, ts: Date.now() }, ...state.recentEvents].slice(0, 100),
+    }));
+
+    if (event === 'robot_status' && robot_id) {
+      get().updateRobotStats(robot_id, data);
+    }
+  },
+
+  // ── Evolution Engine ─────────────────────────────────────────────────────
+  // Estado persiste durante toda a sessão (troca de abas não afeta)
+  evoTaskId: localStorage.getItem('evo_task_id') || null,
+  evoStatus: null,
+  evoFitnessHistory: [],
+  evoPollInterval: null,
+
+  startEvoPolling: (taskId) => {
+    const existing = get().evoPollInterval;
+    if (existing) clearInterval(existing);
+
+    // Persiste taskId para sobreviver reload de página
+    localStorage.setItem('evo_task_id', taskId);
+    set({ evoTaskId: taskId, evoStatus: null, evoFitnessHistory: [] });
+
+    const poll = setInterval(async () => {
+      try {
+        const res = await evolutionAPI.getStatus(taskId);
+        set((state) => {
+          // Acumula histórico de fitness sem duplicatas
+          let hist = state.evoFitnessHistory;
+          if (res.generation > 0 && !hist.some((p) => p.generation === res.generation)) {
+            hist = [...hist, {
+              generation: res.generation,
+              best_fitness: res.best_fitness,
+              avg_fitness: res.avg_fitness,
+            }];
+          }
+          return { evoStatus: res, evoFitnessHistory: hist };
+        });
+
+        // Para o polling quando a evolução termina
+        if (res.status === 'done' || res.status === 'error') {
+          clearInterval(get().evoPollInterval);
+          set({ evoPollInterval: null });
+          localStorage.removeItem('evo_task_id');
+        }
+      } catch (e) {
+        // ignora erros de rede transientes
+      }
+    }, 3000);
+
+    set({ evoPollInterval: poll });
+  },
+
+  stopEvoPolling: () => {
+    const interval = get().evoPollInterval;
+    if (interval) clearInterval(interval);
+    set({ evoPollInterval: null, evoTaskId: null, evoStatus: null, evoFitnessHistory: [] });
+    localStorage.removeItem('evo_task_id');
+  },
+
+  // ── Portfolio Evolution ──────────────────────────────────────────────────
+  portfolioTaskId: localStorage.getItem('portfolio_task_id') || null,
+  portfolioStatus: null,
+  portfolioPollInterval: null,
+
+  startPortfolioPolling: (taskId) => {
+    const existing = get().portfolioPollInterval;
+    if (existing) clearInterval(existing);
+
+    localStorage.setItem('portfolio_task_id', taskId);
+    set({ portfolioTaskId: taskId, portfolioStatus: null });
+
+    const poll = setInterval(async () => {
+      try {
+        const res = await evolutionAPI.getPortfolioStatus(taskId);
+        set({ portfolioStatus: res });
+
+        if (res.status === 'done' || res.status === 'error') {
+          clearInterval(get().portfolioPollInterval);
+          set({ portfolioPollInterval: null });
+          localStorage.removeItem('portfolio_task_id');
+        }
+      } catch (e) {
+        // ignora erros transientes
+      }
+    }, 4000);
+
+    set({ portfolioPollInterval: poll });
+  },
+
+  stopPortfolioPolling: () => {
+    const interval = get().portfolioPollInterval;
+    if (interval) clearInterval(interval);
+    set({ portfolioPollInterval: null, portfolioTaskId: null, portfolioStatus: null });
+    localStorage.removeItem('portfolio_task_id');
+  },
+
+  // ── UI ───────────────────────────────────────────────────────────────────
+  sidebarOpen: true,
+  toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
+}));
+
+export default useStore;
