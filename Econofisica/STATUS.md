@@ -258,18 +258,81 @@ Genoma agora tem 32 params (era 29).
 | **Return Autocorrelation** | **IMPLEMENTADO 2026-02-20** |
 | **Realized Skewness** | **IMPLEMENTADO 2026-02-20** |
 | **Amihud Illiquidity** | **IMPLEMENTADO 2026-02-20** |
+| **Real-mode fix (place_order)** | **CORRIGIDO 2026-02-20** |
+| **Daily PnL reset** | **CORRIGIDO 2026-02-20** |
+| **Kill-switch global** | **IMPLEMENTADO 2026-02-20** |
+| **Testes unitarios (17 classes)** | **IMPLEMENTADO 2026-02-20** |
 | Backtest tab completo | PARCIAL -- falta interface completa |
 
 ---
 
-## Proximos Passos
+## Bug Fixes (2026-02-20 -- Sessao de Qualidade)
 
-1. **Testar evolucao** -- rodar single-symbol e verificar diversidade + trade count
-2. **Testar portfolio** -- rodar com 3+ moedas e validar download em background
-3. **Bybit set_leverage()** -- implementar chamada real na API Bybit para deploy
-4. **Backtest Tab completo** -- interface para testar estrategias salvas
-5. **Dashboard melhorado** -- metricas de performance de robos ativos
-6. **Paralelizacao** -- `workers > 1` no scipy DE
+### Fix 1: Real-mode nunca executava ordens
+**Arquivo**: `backend/core/robot_runner.py`
+**Problema**: `_tick()` so fazia paper trading mesmo com `mode="real"`. Nunca chamava `bybit.place_order()`.
+**Solucao**: Adicionado `place_order()` para Buy/Sell quando `mode == "real"`. Se a ordem falhar, posicao eh revertida.
+
+### Fix 2: daily_pnl nunca resetava
+**Arquivo**: `backend/core/execution/paper_executor.py`
+**Problema**: `daily_pnl` acumulava indefinidamente. `max_daily_drawdown_pct` bloqueava permanente apos 1 dia ruim.
+**Solucao**: `_check_daily_reset()` verifica se o dia mudou (UTC) antes de acumular PnL. Reseta para 0 automaticamente.
+
+### Fix 3: Kill-switch global
+**Arquivos**: `backend/core/robot_runner.py` + `backend/api/routes/robots.py`
+**Problema**: Nao havia como parar todos os robos de uma vez em caso de emergencia.
+**Solucao**: `stop_all_robots()` no runner + endpoint `POST /api/robots/kill-switch`.
+
+### Testes unitarios
+**Arquivo**: `backend/tests/test_core.py`
+17 classes de teste cobrindo:
+- PhysicsFeatures (DFA, Levy, Vol, Hurst, Tsallis, Lyapunov, PSD, GK, Autocorr, Skew, Amihud)
+- TradeScorer (score, update_weights, round-trip weights)
+- StrategyGenome (to_vector/from_vector, bounds, 32 params)
+- Fitness helpers (sharpe, max_drawdown, profit_factor)
+- RiskManager (drawdown limits, position sizing)
+- PaperExecutor (long/short PnL, stops, daily reset)
+
+---
+
+## Proximos Passos (Roadmap Institucional)
+
+### TIER 1 -- Critico (bloqueia producao)
+
+| # | Item | Descricao | Esforco |
+|---|------|-----------|---------|
+| 1 | **Config externalizada** | `.env` + `pydantic-settings`. Tirar hardcodes de DATABASE_URL, CORS, porta, Bybit URL | 1h |
+| 2 | **API key encryption** | Criptografar bybit_api_key/secret no banco (Fernet ou AES). Hoje esta em plaintext | 2h |
+| 3 | **Autenticacao API** | JWT ou API key header nos endpoints. Hoje qualquer um na rede acessa tudo | 3h |
+| 4 | **Circuit breaker Bybit** | Backoff exponencial + pausa automatica apos N erros consecutivos na API | 1h |
+| 5 | **Reconciliacao de posicoes** | Ao iniciar robo real, consultar Bybit para posicoes abertas orfas | 2h |
+
+### TIER 2 -- Alto (qualidade institucional)
+
+| # | Item | Descricao | Esforco |
+|---|------|-----------|---------|
+| 6 | **Backtest completo** | Usar dados centrais (nao Bybit live), aceitar genome_id, remover limite 1000 candles, adicionar fees/slippage | 4h |
+| 7 | **Logging estruturado** | JSON logs, rotacao, correlation ID por request, arquivo de log | 2h |
+| 8 | **CI/CD** | GitHub Actions: pytest + ruff + build check no push | 2h |
+| 9 | **Leverage cap server-side** | Trava dura maxima no backend (ex: 10x) independente do genoma | 30min |
+| 10 | **Portfolio drawdown global** | Watchdog agregado: se soma de drawdowns > X%, kill-switch automatico | 2h |
+| 11 | **Paralelizacao DE** | `workers > 1` no scipy.optimize.differential_evolution para usar multi-core | 1h |
+
+### TIER 3 -- Medio (diferencial)
+
+| # | Item | Descricao | Esforco |
+|---|------|-----------|---------|
+| 12 | **Benchmark buy-and-hold** | Mostrar retorno de B&H junto com estrategia no backtest | 1h |
+| 13 | **Monte Carlo equity** | Simulacao de equity curves com bootstrap no backtest | 3h |
+| 14 | **Metricas/Alertas** | Prometheus + Telegram/email para drawdown, erros de robo | 4h |
+| 15 | **Dashboard metricas** | Pagina com P&L agregado, equity total, robos ativos em tempo real | 4h |
+| 16 | **API response_model** | Adicionar `response_model=` em todos os endpoints para docs OpenAPI | 2h |
+| 17 | **Bybit set_leverage()** | Chamada real para configurar leverage no deploy | 1h |
+
+### Ordem sugerida de implementacao
+```
+Config .env -> API auth -> Backtest completo -> CI/CD -> Circuit breaker -> Dashboard
+```
 
 ---
 
