@@ -33,7 +33,7 @@ class RealisticExecutor(PaperExecutor):
     # Bybit fee schedule (perpetuos)
     MAKER_FEE = -0.0001   # -0.01% (rebate)
     TAKER_FEE = 0.0006    # +0.06%
-    MAKER_PROBABILITY = 0.3  # 30% chance de ser maker (limit order fill)
+    MAKER_PROBABILITY = 0.08  # ~8% chance de ser maker (market orders sao quase sempre taker)
 
     # Slippage base
     BASE_SLIPPAGE = 0.0005  # 0.05%
@@ -240,15 +240,24 @@ class RealisticExecutor(PaperExecutor):
     ) -> Optional[dict]:
         """
         Verifica e aplica stop loss / take profit com slippage realista.
+        Inclui liquidacao forcada quando equity chega a zero.
         """
         if self.is_flat:
             return None
 
-        trigger = self.position.check_stops(current_price, high, low)
+        # Liquidacao forcada: equity insuficiente (margin call)
+        pos = self.position
+        if pos.direction == "long":
+            unrealized = (current_price - pos.entry_price) * pos.quantity
+        else:
+            unrealized = (pos.entry_price - current_price) * pos.quantity
+        if self.capital + unrealized <= 0:
+            logger.warning(f"[Realistic] LIQUIDACAO FORCADA: equity={self.capital + unrealized:.2f}")
+            return self.close_position(current_price, reason="liquidation", volume=volume)
+
+        trigger = pos.check_stops(current_price, high, low)
         if trigger:
-            # Pega o preço técnico do stop (SL ou TP)
-            exit_price = self.position.stop_loss if trigger == "sl" else self.position.take_profit
-            # Fecha usando close_position do RealisticExecutor para aplicar slippage e fees
+            exit_price = pos.stop_loss if trigger == "sl" else pos.take_profit
             return self.close_position(exit_price, reason=trigger, volume=volume)
         return None
 

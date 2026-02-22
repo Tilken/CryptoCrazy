@@ -19,10 +19,18 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    const config = error.config;
+    // Retry para erros 5xx (max 2 tentativas com backoff)
+    if (config && !config._retryCount && error.response?.status >= 500) {
+      config._retryCount = (config._retryCount || 0) + 1;
+      if (config._retryCount <= 2) {
+        await new Promise(r => setTimeout(r, 1000 * config._retryCount));
+        return api(config);
+      }
+    }
     if (error.response?.status === 401) {
       localStorage.removeItem('econofisica_token');
-      // Força reload para o App.js detectar ausência de token e renderizar Login
       window.location.reload();
     }
     return Promise.reject(error);

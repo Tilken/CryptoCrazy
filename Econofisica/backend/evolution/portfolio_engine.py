@@ -17,6 +17,7 @@ from backend.evolution.genome import StrategyGenome
 from backend.evolution.fitness import _evaluate_single_window, FitnessResult
 from backend.evolution.walk_forward import WalkForwardConfig
 from backend.evolution.portfolio_optimizer import build_portfolio, PortfolioResult
+from backend.core.data.central import TIMEFRAME_MINUTES
 
 logger = logging.getLogger(__name__)
 

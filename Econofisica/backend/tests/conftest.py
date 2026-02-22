@@ -113,9 +113,24 @@ async def client():
     db_module.AsyncSessionLocal = original_session
 
 
+@pytest_asyncio.fixture
+async def auth_client(client):
+    """
+    httpx.AsyncClient com token JWT válido para testes autenticados.
+    Gera um token usando o create_token do auth module.
+    """
+    from backend.api.auth import create_token
+    token = create_token(subject="test-user")
+    client.headers["Authorization"] = f"Bearer {token}"
+    yield client
+    # Limpa header apos teste
+    client.headers.pop("Authorization", None)
+
+
 @pytest.fixture
 def mock_klines_central(sample_ohlcv_df):
-    """Mock do get_klines_central retornando dados sintéticos."""
+    """Mock do get_klines_central retornando dados sintéticos em todos os módulos."""
     mock = AsyncMock(return_value=sample_ohlcv_df)
-    with patch("backend.api.routes.evolution.get_klines_central", mock):
+    with patch("backend.api.routes.evolution.get_klines_central", mock), \
+         patch("backend.api.routes.backtest.get_klines_central", mock):
         yield mock

@@ -229,6 +229,7 @@ class PaperExecutor:
     ) -> Optional[dict]:
         """
         Verifica e aplica stop loss / take profit.
+        Inclui liquidacao forcada quando equity chega a zero.
 
         Returns:
             Trade fechado (dict) se stop ativado, None caso contrário
@@ -236,9 +237,19 @@ class PaperExecutor:
         if self.is_flat:
             return None
 
-        trigger = self.position.check_stops(current_price, high, low)
+        # Liquidacao forcada: equity insuficiente (margin call)
+        pos = self.position
+        if pos.direction == "long":
+            unrealized = (current_price - pos.entry_price) * pos.quantity
+        else:
+            unrealized = (pos.entry_price - current_price) * pos.quantity
+        if self.capital + unrealized <= 0:
+            logger.warning(f"[Paper] LIQUIDACAO FORCADA: equity={self.capital + unrealized:.2f}")
+            return self.close_position(current_price, reason="liquidation")
+
+        trigger = pos.check_stops(current_price, high, low)
         if trigger:
-            exit_price = self.position.stop_loss if trigger == "sl" else self.position.take_profit
+            exit_price = pos.stop_loss if trigger == "sl" else pos.take_profit
             return self.close_position(current_price, reason=trigger, override_price=exit_price)
         return None
 

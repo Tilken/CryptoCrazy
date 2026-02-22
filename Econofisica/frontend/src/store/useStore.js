@@ -116,7 +116,7 @@ const useStore = create((set, get) => ({
           localStorage.removeItem('evo_task_id');
         }
       } catch (e) {
-        // ignora erros de rede transientes
+        if (e.response?.status >= 500) get().addToast('Erro ao consultar evolucao', 'warning');
       }
     }, 3000);
 
@@ -153,7 +153,7 @@ const useStore = create((set, get) => ({
           localStorage.removeItem('portfolio_task_id');
         }
       } catch (e) {
-        // ignora erros transientes
+        if (e.response?.status >= 500) get().addToast('Erro ao consultar portfolio', 'warning');
       }
     }, 4000);
 
@@ -189,6 +189,15 @@ const useStore = create((set, get) => ({
   
   isArchitecting: false,
   setArchitecting: (val) => set({ isArchitecting: val }),
+
+  // ── Toasts (notificacoes) ────────────────────────────────────────────────
+  toasts: [],
+  addToast: (message, type = 'info', duration = 5000) => set((state) => ({
+    toasts: [...state.toasts, { id: Date.now() + Math.random(), message, type, duration }].slice(-5),
+  })),
+  removeToast: (id) => set((state) => ({
+    toasts: state.toasts.filter(t => t.id !== id),
+  })),
 
   // ── UI ───────────────────────────────────────────────────────────────────
   sidebarOpen: true,

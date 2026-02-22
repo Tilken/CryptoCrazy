@@ -42,6 +42,7 @@ function DeployModal({ genome, taskId, onClose, onDeployed }) {
   const [mode, setMode] = useState('paper');
   const [capital, setCapital] = useState(1000);
   const [loading, setLoading] = useState(false);
+  const addToast = useStore(s => s.addToast);
 
   const deploy = async () => {
     setLoading(true);
@@ -50,7 +51,7 @@ function DeployModal({ genome, taskId, onClose, onDeployed }) {
       onDeployed(res);
       onClose();
     } catch (e) {
-      alert('Erro ao deployar: ' + (e.response?.data?.detail || e.message));
+      addToast('Erro ao deployar: ' + (e.response?.data?.detail || e.message), 'error');
     } finally { setLoading(false); }
   };
 
@@ -112,6 +113,7 @@ export default function Evolution() {
   const portfolioStatus = useStore((s) => s.portfolioStatus);
   const startPortfolioPolling = useStore((s) => s.startPortfolioPolling);
   const stopPortfolioPolling = useStore((s) => s.stopPortfolioPolling);
+  const addToast = useStore((s) => s.addToast);
 
   const [symbols, setSymbols] = useState(SYMBOLS_DEFAULT);
   const [mode, setMode] = useState('single');
@@ -344,8 +346,8 @@ export default function Evolution() {
                       try {
                         const tid = status.symbol_task_ids[symbol];
                         await evolutionAPI.deployEnsemble(tid, { name: `${symbol} Consensus`, mode: 'paper', capital: form.capital }, 3);
-                        alert(`Comite ${symbol} (Top 3) deployado!`);
-                      } catch (e) { alert(e.message); }
+                        addToast(`Comite ${symbol} (Top 3) deployado!`, 'success');
+                      } catch (e) { addToast(e.message, 'error'); }
                     }}
                   >
                     Deploy Consensus (Top 3)
@@ -372,7 +374,7 @@ export default function Evolution() {
         </div>
       </div>
 
-      {deployTarget && <DeployModal genome={deployTarget} taskId={evoTaskId || status?.task_id} onClose={()=>setDeployTarget(null)} onDeployed={()=>alert('Robo criado!')} />}
+      {deployTarget && <DeployModal genome={deployTarget} taskId={evoTaskId || status?.task_id} onClose={()=>setDeployTarget(null)} onDeployed={()=>addToast('Robo criado!', 'success')} />}
     </div>
   );
 }

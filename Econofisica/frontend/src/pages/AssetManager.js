@@ -31,6 +31,7 @@ function AssetCard({ symbol, onUnpin }) {
   const activeDownloads = useStore(s => s.activeDownloads);
   const setDownloadStatus = useStore(s => s.setDownloadStatus);
   const clearDownload = useStore(s => s.clearDownload);
+  const addToast = useStore(s => s.addToast);
   
   const isDownloading = activeDownloads[symbol]?.status === 'downloading';
 
@@ -62,7 +63,7 @@ function AssetCard({ symbol, onUnpin }) {
       await dataCentralAPI.downloadBase(symbol, syncDays);
     } catch (e) {
       setDownloadStatus(symbol, { status: 'error' });
-      alert(`Erro ao iniciar sincronização: ` + e.message);
+      addToast(`Erro ao iniciar sincronização: ` + e.message, 'error');
       clearDownload(symbol);
     }
   };
@@ -72,8 +73,8 @@ function AssetCard({ symbol, onUnpin }) {
     try {
       await dataCentralAPI.clearCache(symbol);
       loadStatus();
-      alert(`Cache de ${symbol} removido.`);
-    } catch (e) { alert(e.message); }
+      addToast(`Cache de ${symbol} removido.`, 'success');
+    } catch (e) { addToast(e.message, 'error'); }
   };
 
   return (
@@ -139,6 +140,7 @@ export default function AssetManager() {
   const [search, setSearch] = useState('');
   const [loadingAll, setLoadingAll] = useState(false);
   const [filterType, setFilterType] = useState('all');
+  const addToast = useStore(s => s.addToast);
 
   const loadPinned = async () => {
     try {
@@ -154,7 +156,7 @@ export default function AssetManager() {
       await pinSymbol(sym, cat, type);
       loadPinned();
       setShowAdd(false);
-    } catch (e) { alert(e.message); }
+    } catch (e) { addToast(e.message, 'error'); }
   };
 
   const handleUnpin = async (sym) => {
@@ -162,7 +164,7 @@ export default function AssetManager() {
     try {
       await unpinSymbol(sym);
       loadPinned();
-    } catch (e) { alert(e.message); }
+    } catch (e) { addToast(e.message, 'error'); }
   };
 
   const loadAll = async () => {

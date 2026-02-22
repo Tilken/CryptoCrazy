@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { createRobot } from '../../services/api';
+import useStore from '../../store/useStore';
 
 const S = {
   overlay: { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.85)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center' },
@@ -18,6 +19,7 @@ export default function DeployModal({ genome, onClose, onDeployed }) {
   const [mode, setMode] = useState('paper');
   const [capital, setCapital] = useState(1000);
   const [loading, setLoading] = useState(false);
+  const addToast = useStore(s => s.addToast);
 
   const handleDeploy = async () => {
     setLoading(true);
@@ -49,7 +51,7 @@ export default function DeployModal({ genome, onClose, onDeployed }) {
       if (onDeployed) onDeployed();
       onClose();
     } catch (e) {
-      alert('Erro no deploy: ' + (e.response?.data?.detail || e.message));
+      addToast('Erro no deploy: ' + (e.response?.data?.detail || e.message), 'error');
     } finally {
       setLoading(false);
     }

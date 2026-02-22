@@ -5,10 +5,13 @@ Uso:
   from backend.config.settings import settings
   print(settings.database_url)
 """
+import logging
 import os
 from typing import Optional
 from pydantic_settings import BaseSettings
 from cryptography.fernet import Fernet
+
+_logger = logging.getLogger(__name__)
 
 
 class Settings(BaseSettings):
@@ -53,18 +56,29 @@ class Settings(BaseSettings):
 
 
 def _get_settings() -> Settings:
-    """Carrega settings do .env mais próximo."""
-    # Caminho absoluto da raiz do projeto (Econofisica)
-    # settings.py está em Econofisica/backend/config/
-    # Então voltamos 2 níveis
+    """Carrega settings do .env mais próximo com limpeza rigorosa."""
     root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     env_path = os.path.join(root_dir, ".env")
     
+    s = None
     if os.path.exists(env_path):
-        # Passa o caminho absoluto explicitamente para o Settings
-        return Settings(_env_file=env_path, _env_file_encoding="utf-8")
+        s = Settings(_env_file=env_path, _env_file_encoding="utf-8")
+    else:
+        s = Settings()
     
-    return Settings()
+    # Limpeza final de strings críticas
+    s.secret_key = s.secret_key.strip().replace('"', '').replace("'", "")
+    s.database_url = s.database_url.strip()
+
+    # Warnings de seguranca
+    env = os.environ.get("ENV", "dev").lower()
+    if env not in ("dev", "development", "test"):
+        if "localhost" in s.cors_origins:
+            _logger.warning("CORS contem 'localhost' em producao. Configure CORS_ORIGINS no .env")
+        if s.secret_key == "dev-secret-key-change-in-production-min-32-chars!":
+            _logger.warning("SECRET_KEY padrao detectada em producao. Altere no .env")
+
+    return s
 
 
 settings = _get_settings()
@@ -91,13 +105,20 @@ _cipher = _get_cipher()
 def encrypt_api_key(plaintext: str) -> str:
     """Criptografa uma API key com Fernet. Retorna base64 string."""
     if not _cipher:
-        return plaintext  # Fallback sem criptografia (dev mode)
+        if os.environ.get("ENV", "dev").lower() not in ("dev", "development", "test"):
+            raise RuntimeError(
+                "ENCRYPTION_KEY obrigatoria em producao. "
+                "Gere uma com: python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'"
+            )
+        return plaintext  # Fallback dev-only
     return _cipher.encrypt(plaintext.encode()).decode()
 
 
 def decrypt_api_key(ciphertext: str) -> str:
     """Descriptografa uma API key. Retorna plaintext."""
     if not _cipher:
+        if os.environ.get("ENV", "dev").lower() not in ("dev", "development", "test"):
+            raise RuntimeError("ENCRYPTION_KEY obrigatoria em producao.")
         return ciphertext
     try:
         return _cipher.decrypt(ciphertext.encode()).decode()

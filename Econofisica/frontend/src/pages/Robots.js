@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getRobots, createRobot, deleteRobot, startRobot, stopRobot, pauseRobot, getSymbols } from '../services/api';
+import useStore from '../store/useStore';
 
 const STRATEGIES = [
   { value: 'kalman_fair', label: 'Preço Justo (Kalman)' },
@@ -94,10 +95,11 @@ const DEFAULT_FORM = {
 
 function RobotCard({ robot, onRefresh, onView }) {
   const [loading, setLoading] = useState(false);
+  const addToast = useStore(s => s.addToast);
 
   const action = async (fn) => {
     setLoading(true);
-    try { await fn(); await onRefresh(); } catch (e) { alert(e.message); } finally { setLoading(false); }
+    try { await fn(); await onRefresh(); } catch (e) { addToast(e.message, 'error'); } finally { setLoading(false); }
   };
 
   const pnl = robot.capital_current - robot.capital_initial;
@@ -160,6 +162,7 @@ function CreateModal({ onClose, onCreated }) {
   const [form, setForm] = useState(DEFAULT_FORM);
   const [symbols, setSymbols] = useState([]);
   const [loading, setLoading] = useState(false);
+  const addToast = useStore(s => s.addToast);
 
   useEffect(() => {
     getSymbols().then(setSymbols).catch(() => setSymbols(['BTCUSDT', 'ETHUSDT']));
@@ -168,12 +171,12 @@ function CreateModal({ onClose, onCreated }) {
   const set = (field, value) => setForm((f) => ({ ...f, [field]: value }));
 
   const submit = async () => {
-    if (!form.name) return alert('Nome obrigatório');
+    if (!form.name) return addToast('Nome obrigatório', 'error');
     setLoading(true);
     try {
       await createRobot({ ...form, position_size: Number(form.position_size), capital_initial: Number(form.capital_initial) });
       onCreated();
-    } catch (e) { alert('Erro ao criar: ' + (e.response?.data?.detail || e.message)); }
+    } catch (e) { addToast('Erro ao criar: ' + (e.response?.data?.detail || e.message), 'error'); }
     finally { setLoading(false); }
   };
 

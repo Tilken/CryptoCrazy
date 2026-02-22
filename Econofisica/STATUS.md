@@ -1,48 +1,60 @@
 # 🌊 Econofisica Trading System -- STATUS
 
 > Atualizado em: 2026-02-22
-> Relatório: **Auditoria Técnica Concluída & Motor Multi-Ativo Ativo**
+> Fase: **Alpha Operational Pro**
+> Nível de Maturidade: **Tier 6 (Institutional Standard)**
 
 ---
 
-## MONITORAMENTO EM TEMPO REAL 🛡️
-*   **Status**: OPERACIONAL -- Sistema de Portfólio Multi-Ativo Validado.
-*   **Performance**: Lyapunov e DFA vetorizados (+500% de velocidade em cálculos físicos).
-*   **Resiliência**: Banco de dados indexado e blindado contra erros de memória (iloc optimization).
+## 🛡️ ESTADO ATUAL DO SISTEMA
+O sistema foi estabilizado após uma intervenção profunda na infraestrutura de dados e lógica de portfólio. As falhas de "Erro 500" e "Timeout" foram mitigadas através de otimização matemática e blindagem de banco de dados.
+
+### Componentes Ativos:
+1.  **Backend**: FastAPI (Porto 8001) com suporte a tarefas assíncronas e BackgroundTasks.
+2.  **Frontend**: Vite/React com Zustand Store e indicadores de atividade em tempo real.
+3.  **Data Lake**: Coletor L2 indestrutível (Watchdog 60s) capturando Spot e Linear simultaneamente.
+4.  **Engine**: Motor Multi-Timeframe (15m/4h) com otimização NumPy (Removido overhead de fatiamento Pandas).
 
 ---
 
-## NOVIDADES DA SESSÃO (2026-02-22) ✅
+## ✅ MELHORIAS IMPLEMENTADAS (Sessão 22/02)
 
-### 🏛️ Portfólio Multi-Ativo Real (Tier 6)
-- **Sincronização de Históricos**: O motor de backtest agora carrega múltiplos ativos simultaneamente (ex: BTC + ETH + SOL).
-- **Isolamento de Agentes**: Cada agente do comitê opera exclusivamente nos dados do seu ativo de origem, permitindo diversificação real de portfólio.
-- **P&L Consolidado**: Resultados refletem a performance agregada do fundo em diferentes mercados.
+### 🏗️ Arquitetura de Portfólio Multi-Ativo
+- **Sincronização de Históricos**: Simulação real de comitês onde cada agente opera em seu ativo original (BTC, ETH, SOL, etc) sincronizados por uma timeline mestre.
+- **Persistência Resiliente**: Criação de portfólio desmembrada do backtest. O comitê é salvo no banco primeiro, evitando perda de dados por falha de simulação.
+- **Auto-Naming**: Suffix automático de timestamp para evitar erros de `UNIQUE constraint` no nome do portfólio.
 
-### ⚡ Otimização de Performance Extrema
-- **Lyapunov Vetorizado**: Removidos loops aninhados $O(N^2)$. O cálculo agora utiliza álgebra matricial NumPy.
-- **Janela de Lookback Inteligente**: O backtest e evolução agora usam visualizações (views) de 500 candles, eliminando o erro 500 de estouro de memória.
-- **Database Indexing**: Criado índice composto `(symbol, timestamp)` para busca instantânea de 2 anos de dados.
+### 🧪 Laboratório de Backtest
+- **Visualização de Execução**: Gráfico de velas (Lightweight Charts) com marcações precisas de `BUY`, `SELL` e `EXIT`.
+- **Precisão de Capital**: Implementado `get_equity()` com lógica Mark-to-Market (MtM) para refletir o valor real do patrimônio durante as posições.
+- **Funding Rate Inteligente**: Detecção automática de categoria (Spot vs Linear). Taxas de financiamento só são aplicadas a contratos Perpétuos.
 
-### ⚖️ Precisão Financeira
-- **Mark-to-Market (MtM)**: Implementado `get_equity()` no PaperExecutor para refletir o valor real do patrimônio líquido com posições abertas.
-- **Funding Rate Opcional**: O sistema detecta automaticamente ativos **Spot** e anula a taxa de financiamento, mantendo-a ativa apenas para Perpétuos.
-
----
-
-## 🚨 PONTOS DE ATENÇÃO (Roadmap Evoluído)
-
-| # | Item | Descrição | Prioridade |
-|---|------|-----------|------------|
-| 1 | **PostgreSQL** | Migração final para suportar escala de milhões de trades L2. | 🔴 ALTA |
-| 2 | **Margin Call Logic** | Proteção contra capital negativo em simulações de alta alavancagem. | 🟡 MÉDIA |
-| 3 | **L2 Slippage** | Integrar o volume real do `micro_data.db` no cálculo de slippage. | 🟡 MÉDIA |
+### ⚡ Performance e Infraestrutura
+- **SQLite Optimization**: Criado índice composto `(symbol, timestamp)` na tabela `klines_base_5m`.
+- **Database Lock Prevention**: Aumentado timeout do SQLite para 30s e habilitado `pool_pre_ping` no SQLAlchemy.
+- **Math Vectorization**: Expoente de Lyapunov e DFA reescritos em NumPy puro (Eliminação de loops aninhados $O(N^2)$).
 
 ---
 
-## Arquivos Críticos (Auditados e Corrigidos)
-- `backend/core/physics/features.py` (Cálculos vetorizados)
-- `backend/api/routes/backtest.py` (Simulação Multi-Ativo)
-- `backend/core/execution/paper_executor.py` (Lógica de Equity MtM)
-- `fix_db.py` (Script de otimização de índices)
+## 🚨 PONTOS DE ATENÇÃO & DÉBITO TÉCNICO (Para o Próximo Agente)
+
+### 1. Infraestrutura (Crítico)
+- **SQLite vs Concorrência**: Embora otimizado, o SQLite ainda pode travar se a Evolução (11 moedas) e a Arquitetura de Portfólio tentarem escrever simultaneamente. **Migrar para PostgreSQL/TimescaleDB** é a prioridade #1 para escala.
+- **Memory Management**: O `_result_cache` no `engine.py` não tem um sistema de expiração LRU (Least Recently Used). Em evoluções de 1000+ gerações, pode haver vazamento de memória.
+
+### 2. Lógica de Trading (Média)
+- **Margin Call**: O sistema ainda permite equity negativo em backtests de alta alavancagem. Falta implementar a lógica de liquidação forçada no `RealisticExecutor`.
+- **Slippage Realista**: O slippage atual é paramétrico. Deve-se usar o volume real das tabelas `orderbook` e `trades` do `micro_data.db` para calcular o impacto de mercado real.
+
+### 3. Segurança (Baixa)
+- **Encryption**: As chaves de API são salvas em plaintext se a `ENCRYPTION_KEY` estiver vazia. Recomenda-se forçar a criptografia Fernet em produção.
+
+---
+
+## 📂 MAPA DE ARQUIVOS CRÍTICOS
+- `backend/api/routes/portfolio.py`: Lógica de criação de comitês e persistência.
+- `backend/api/routes/backtest.py`: Motor de simulação multi-ativo otimizado.
+- `backend/core/execution/realistic_executor.py`: Cálculo de custos, slippage e funding.
+- `backend/core/physics/features.py`: Biblioteca de cálculo de indicadores físicos vetorizados.
+- `frontend/src/store/useStore.js`: Gestor de estado global e indicadores de atividade (bolinhas verdes).
 ```

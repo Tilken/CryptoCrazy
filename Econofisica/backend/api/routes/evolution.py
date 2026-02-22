@@ -173,7 +173,7 @@ async def start_evolution(
         "symbol": req.symbol.upper(),
         "timeframe": req.timeframe,
         "days": req.days,
-        "candles": len(df),
+        "candles": len(df_base),
     }
 
 

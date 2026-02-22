@@ -19,7 +19,7 @@ from sqlalchemy import select, delete
 from backend.database.db import get_db
 from backend.database.models import PinnedSymbolModel
 from backend.core.execution.bybit_client import public_client
-from backend.core.data.central import download_base_5m, get_klines_central, central_status, clear_klines_central
+from backend.core.data.central import download_base_5m, get_klines_central, central_status, clear_klines_central, _resolve_category
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/data", tags=["data"])
@@ -124,12 +124,14 @@ async def get_klines(
             detail=f"Timeframe inválido: {interval}. Válidos: {VALID_TIMEFRAMES}",
         )
 
+    category = await _resolve_category(symbol.upper())
     df = await public_client.get_klines(
         symbol=symbol.upper(),
         interval=interval,
         limit=limit,
         start_ms=start_ms,
         end_ms=end_ms,
+        category=category,
     )
 
     if df.empty:
@@ -159,7 +161,8 @@ async def get_klines(
 @router.get("/ticker")
 async def get_ticker(symbol: str = Query(..., description="Ex: BTCUSDT")):
     """Retorna ticker atual (último preço, volume, variação 24h)."""
-    ticker = await public_client.get_ticker(symbol.upper())
+    category = await _resolve_category(symbol.upper())
+    ticker = await public_client.get_ticker(symbol.upper(), category=category)
     if not ticker:
         raise HTTPException(status_code=404, detail=f"Ticker não encontrado para {symbol}")
     return ticker
@@ -168,7 +171,9 @@ async def get_ticker(symbol: str = Query(..., description="Ex: BTCUSDT")):
 @router.get("/price")
 async def get_price(symbol: str = Query(...)):
     """Retorna apenas o último preço de um símbolo."""
-    price = await public_client.get_current_price(symbol.upper())
+    category = await _resolve_category(symbol.upper())
+    ticker = await public_client.get_ticker(symbol.upper(), category=category)
+    price = ticker["last_price"] if ticker else None
     if price is None:
         raise HTTPException(status_code=404, detail=f"Preço não encontrado para {symbol}")
     return {"symbol": symbol.upper(), "price": price}

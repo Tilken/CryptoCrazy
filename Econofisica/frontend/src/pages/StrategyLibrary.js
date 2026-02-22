@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { portfolioAPI } from '../services/api';
 import GenomeInspector from '../components/Modals/GenomeInspector';
 import DeployModal from '../components/Modals/DeployModal';
+import useStore from '../store/useStore';
 
 const S = {
   container: { padding: '24px' },
@@ -29,6 +30,7 @@ export default function StrategyLibrary() {
   const [inspecting, setInspecting] = useState(null);
   const [deployTarget, setDeployTarget] = useState(null);
   const [aliases, setAliases] = useState(JSON.parse(localStorage.getItem('genome_aliases') || '{}'));
+  const addToast = useStore(s => s.addToast);
   
   // Filtros
   const [search, setSearch] = useState('');
@@ -57,7 +59,7 @@ export default function StrategyLibrary() {
     try {
       await portfolioAPI.deleteGenome(id);
       setGenomes(genomes.filter(g => g.genome_id !== id));
-    } catch (e) { alert(e.message); }
+    } catch (e) { addToast(e.message, 'error'); }
   };
 
   const handleClearAll = async () => {
@@ -65,7 +67,7 @@ export default function StrategyLibrary() {
     try {
       await portfolioAPI.clearAllGenomes();
       setGenomes([]);
-    } catch (e) { alert(e.message); }
+    } catch (e) { addToast(e.message, 'error'); }
   };
 
   // Limpa e extrai lista única de todos os símbolos individuais presentes
@@ -174,7 +176,7 @@ export default function StrategyLibrary() {
       )}
 
       {inspecting && <GenomeInspector genome={inspecting} onClose={() => setInspecting(null)} />}
-      {deployTarget && <DeployModal genome={deployTarget} onClose={() => setDeployTarget(null)} onDeployed={() => alert('Robô criado com sucesso! Vá para a aba Robôs para iniciar.')} />}
+      {deployTarget && <DeployModal genome={deployTarget} onClose={() => setDeployTarget(null)} onDeployed={() => addToast('Robô criado com sucesso! Vá para a aba Robôs para iniciar.', 'success')} />}
     </div>
   );
 }

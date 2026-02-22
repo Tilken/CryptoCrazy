@@ -162,47 +162,6 @@ async def _stop_watchdog_loop(robot_id, symbol, bybit, executor, db_save_fn, con
     logger.info(f"[Robot {robot_id}] Watchdog HFT encerrado")
 
 
-async def _stop_watchdog_loop(robot_id, symbol, bybit, executor, db_save_fn, config):
-    """
-    Vigia o preço a cada 1 segundo para SL/TP imediato.
-    Garante segurança institucional contra flash-crashes.
-    """
-    logger.info(f"[Robot {robot_id}] Watchdog HFT iniciado para {symbol}")
-    while not executor.is_flat:
-        try:
-            current_price = await bybit.get_current_price(symbol)
-            if not current_price:
-                await asyncio.sleep(1)
-                continue
-
-            # Verifica stops (High/Low simplificados para preço atual no monitoramento 1s)
-            pos_id = executor.position.id
-            stop_trade = executor.check_and_apply_stops(current_price, current_price, current_price)
-            
-            if stop_trade:
-                outcome_up = {"trade_id": pos_id, "outcome": 1 if stop_trade["pnl"] > 0 else 0, "pnl": stop_trade["pnl"]}
-                await db_save_fn(robot_id, stop_trade, executor.capital, outcome_update=outcome_up)
-                await ws_manager.send_trade(robot_id, stop_trade)
-                
-                asyncio.create_task(send_alert(
-                    f"{'🎯' if stop_trade['pnl'] >= 0 else '⛔'} *WATCHDOG: ORDEM FECHADA*\n"
-                    f"Robô: {config['name']}\n"
-                    f"P&L: ${stop_trade['pnl']:.2f} ({stop_trade['pnl_pct']:.2%})\n"
-                    f"Motivo: {stop_trade['exit_reason']} (HFT 1s)",
-                    level="WARNING" if stop_trade['pnl'] < 0 else "INFO"
-                ))
-                logger.info(f"[Robot {robot_id}] Watchdog HFT disparou {stop_trade['exit_reason']}")
-                break # Sai do loop pois a posição fechou
-
-            await asyncio.sleep(1)
-        except asyncio.CancelledError:
-            break
-        except Exception as e:
-            logger.error(f"[Robot {robot_id}] Erro no Watchdog HFT: {e}")
-            await asyncio.sleep(2)
-    logger.info(f"[Robot {robot_id}] Watchdog HFT encerrado")
-
-
 async def _global_watchdog_loop():
     """
     Monitora a saúde global do sistema.

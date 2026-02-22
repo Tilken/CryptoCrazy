@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timezone
 from sqlalchemy import (
     Column, String, Float, Integer, Boolean, DateTime,
-    ForeignKey, Text, JSON
+    ForeignKey, Text, JSON, Index
 )
 from sqlalchemy.orm import relationship
 from backend.database.db import Base
@@ -20,9 +20,9 @@ class RobotModel(Base):
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     name = Column(String, nullable=False)
-    symbol = Column(String, nullable=False)          # ex: BTCUSDT
-    timeframe = Column(String, nullable=False)        # ex: 15m, 1h
-    strategy = Column(String, nullable=False)         # kalman_fair | regime_filter | combined
+    symbol = Column(String, nullable=False, index=True)
+    timeframe = Column(String, nullable=False)
+    strategy = Column(String, nullable=False)
     strategy_params = Column(JSON, default=dict)
 
     # Gerenciamento de posição
@@ -35,7 +35,7 @@ class RobotModel(Base):
 
     # Modo de operação
     mode = Column(String, default="paper")            # paper | real
-    status = Column(String, default="stopped")        # active | paused | stopped
+    status = Column(String, default="stopped", index=True)
 
     # Capital virtual (modo paper)
     capital_initial = Column(Float, default=1000.0)
@@ -58,11 +58,15 @@ class RobotModel(Base):
 
 class TradeModel(Base):
     __tablename__ = "trades"
+    __table_args__ = (
+        Index("ix_trades_robot_status", "robot_id", "status"),
+        Index("ix_trades_symbol_entry", "symbol", "entry_time"),
+    )
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     robot_id = Column(String, ForeignKey("robots.id"), nullable=False)
     symbol = Column(String, nullable=False)
-    direction = Column(String, nullable=False)        # long | short
+    direction = Column(String, nullable=False)
     entry_price = Column(Float, nullable=False)
     exit_price = Column(Float, nullable=True)
     quantity = Column(Float, nullable=False)
@@ -79,6 +83,9 @@ class TradeModel(Base):
 
 class RobotLogModel(Base):
     __tablename__ = "robot_logs"
+    __table_args__ = (
+        Index("ix_logs_robot_ts", "robot_id", "timestamp"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     robot_id = Column(String, ForeignKey("robots.id"), nullable=False)
@@ -95,10 +102,13 @@ class KlinesBase5mModel(Base):
     Permite montar 15m, 1h, 2h, 4h, 1d sem baixar de novo.
     """
     __tablename__ = "klines_base_5m"
+    __table_args__ = (
+        Index("ix_klines_sym_ts", "symbol", "timestamp", unique=True),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     symbol = Column(String, nullable=False, index=True)
-    timestamp = Column(Integer, nullable=False, index=True)   # Unix ms
+    timestamp = Column(Integer, nullable=False, index=True)
     open = Column(Float, nullable=False)
     high = Column(Float, nullable=False)
     low = Column(Float, nullable=False)
@@ -147,6 +157,9 @@ class EvolutionRun(Base):
 class StrategyGenomeModel(Base):
     """Genoma de estratégia evoluída com métricas de fitness."""
     __tablename__ = "strategy_genomes"
+    __table_args__ = (
+        Index("ix_genomes_evo_fitness", "evolution_run_id", "fitness"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     evolution_run_id = Column(String, ForeignKey("evolution_runs.id"), nullable=False)

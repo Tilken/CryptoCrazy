@@ -40,6 +40,7 @@ export default function Portfolio() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const setArchitecting = useStore(s => s.setArchitecting);
+  const addToast = useStore(s => s.addToast);
   const [config, setConfig] = useState({
     method: 'risk_parity',
     n_agents: 5,
@@ -52,7 +53,7 @@ export default function Portfolio() {
   const toggleSymbol = s => setSelectedSymbols(p => p.includes(s) ? p.filter(x => x !== s) : [...p, s]);
 
   const handleGenerate = async () => {
-    if (selectedSymbols.length === 0) return alert("Selecione pelo menos um ativo.");
+    if (selectedSymbols.length === 0) return addToast("Selecione pelo menos um ativo.", 'error');
     setLoading(true);
     setArchitecting(true);
     setResult(null);
@@ -64,8 +65,6 @@ export default function Portfolio() {
         n_agents: config.n_agents,
         method: config.method
       });
-
-      console.log("Portfólio criado com sucesso:", portfolio.id);
 
       // 2. Tenta rodar o backtest (VALIDAÇÃO OPCIONAL)
       try {
@@ -79,12 +78,12 @@ export default function Portfolio() {
         setResult({ ...backtest, portfolio_info: portfolio });
       } catch (btErr) {
         console.warn("Backtest de validação falhou, mas portfólio foi salvo.", btErr);
-        alert(`Comitê "${config.name}" criado e salvo na biblioteca, mas a simulação de validação falhou para ${selectedSymbols[0]}. Você pode tentar o backtest manual depois.`);
+        addToast(`Comitê "${config.name}" criado e salvo na biblioteca, mas a simulação de validação falhou para ${selectedSymbols[0]}. Você pode tentar o backtest manual depois.`, 'warning');
         setResult({ portfolio_info: portfolio, partial: true });
       }
 
     } catch (e) {
-      alert("Erro ao arquitetar: " + (e.response?.data?.detail || e.message));
+      addToast("Erro ao arquitetar: " + (e.response?.data?.detail || e.message), 'error');
     } finally { 
       setLoading(false); 
       setArchitecting(false);

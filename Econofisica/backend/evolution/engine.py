@@ -23,7 +23,9 @@ O DE roda em ThreadPoolExecutor para não bloquear o event loop do FastAPI.
    strategy='randtobest1bin', tol=0.0, seed aleatorio.
 """
 import asyncio
+import heapq
 import logging
+import threading
 import uuid
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -48,11 +50,12 @@ _de_context: dict = {}
 # Chave: bytes do vetor numpy (tobytes()); Valor: FitnessResult
 _result_cache: dict = {}
 _CACHE_MAX = 2000  # Limita consumo de memoria
+_cache_lock = threading.Lock()  # Thread safety para workers > 1
 
 # --- Fitness Sharing ---
-# Arquivo de populacao: ultimos N vetores avaliados com fitness > threshold
+# Arquivo de populacao: min-heap de (fitness, vec_normalizado)
 # Usado para penalizar genomas muito proximos e forcar diversidade
-_population_archive: list = []  # [(vec_normalizado, fitness)]
+_population_archive: list = []  # heap de (fitness, vec_normalizado)
 _ARCHIVE_MAX = 50               # Tamanho maximo do arquivo
 _SHARING_RADIUS = 0.15           # Distancia normalizada abaixo da qual penaliza
 _SHARING_PENALTY = 0.10          # Penalidade maxima por proximidade
@@ -82,20 +85,19 @@ def _sharing_penalty(vec_norm: np.ndarray) -> float:
     Genomas muito proximos de membros de alta fitness no arquivo
     recebem penalidade proporcional a proximidade.
     """
-    if not _population_archive:
+    with _cache_lock:
+        archive_snapshot = list(_population_archive)
+
+    if not archive_snapshot:
         return 0.0
 
     max_penalty = 0.0
-    for arch_vec, arch_fitness in _population_archive:
-        # Distancia euclidiana normalizada [0, sqrt(n_params)]
+    for arch_fitness, arch_vec in archive_snapshot:
         dist = float(np.linalg.norm(vec_norm - arch_vec))
-        # Normaliza pela dimensionalidade
         n = len(vec_norm)
         dist_norm = dist / np.sqrt(n)
 
         if dist_norm < _SHARING_RADIUS:
-            # Penalidade proporcional: mais perto = mais penalidade
-            # Escala pela fitness do membro do arquivo (protege nichos de alta fitness)
             proximity = 1.0 - (dist_norm / _SHARING_RADIUS)
             penalty = _SHARING_PENALTY * proximity * max(0.0, arch_fitness + 1.0)
             max_penalty = max(max_penalty, penalty)
@@ -104,24 +106,23 @@ def _sharing_penalty(vec_norm: np.ndarray) -> float:
 
 
 def _update_archive(vec_norm: np.ndarray, fitness: float):
-    """Adiciona ao arquivo de populacao se fitness for alta o suficiente."""
+    """Adiciona ao arquivo de populacao usando min-heap (O(log N))."""
     if fitness < _SHARING_FITNESS_THRESHOLD:
         return
 
-    _population_archive.append((vec_norm.copy(), fitness))
-
-    # Remove duplicatas muito proximas (manter diversidade no proprio arquivo)
-    if len(_population_archive) > _ARCHIVE_MAX:
-        # Remove os de menor fitness
-        _population_archive.sort(key=lambda x: x[1], reverse=True)
-        del _population_archive[_ARCHIVE_MAX:]
+    with _cache_lock:
+        if len(_population_archive) < _ARCHIVE_MAX:
+            heapq.heappush(_population_archive, (fitness, vec_norm.copy()))
+        elif fitness > _population_archive[0][0]:
+            heapq.heapreplace(_population_archive, (fitness, vec_norm.copy()))
 
 
 def _de_objective(vec: np.ndarray, df, macro_df, capital, position_size, wf_windows, wf_aggregation) -> float:
     """Funcao objetivo em nivel de modulo (picklable). Recebe dados via args."""
-    # Verifica cache antes de re-avaliar (local ao worker se workers > 1)
+    # Verifica cache antes de re-avaliar
     cache_key = vec.tobytes()
-    cached = _result_cache.get(cache_key)
+    with _cache_lock:
+        cached = _result_cache.get(cache_key)
     if cached is not None:
         return -cached.fitness
 
@@ -169,12 +170,13 @@ def _de_objective(vec: np.ndarray, df, macro_df, capital, position_size, wf_wind
     # Atualiza arquivo local
     _update_archive(vec_norm, result.fitness)
 
-    # Armazena no cache local
-    _result_cache[cache_key] = result
-    if len(_result_cache) > _CACHE_MAX:
-        keys = list(_result_cache.keys())
-        for k in keys[:_CACHE_MAX // 2]:
-            _result_cache.pop(k, None)
+    # Armazena no cache com lock para thread safety
+    with _cache_lock:
+        _result_cache[cache_key] = result
+        if len(_result_cache) > _CACHE_MAX:
+            keys = list(_result_cache.keys())
+            for k in keys[:_CACHE_MAX // 2]:
+                _result_cache.pop(k, None)
 
     return -shared_result.fitness
 
@@ -366,7 +368,7 @@ async def run_evolution(
 
             bounds = StrategyGenome.bounds()
             n_params = len(bounds)
-            popsize = max(1, round(population_size / n_params))
+            popsize = max(2, round(population_size / n_params))
 
             # Limpa cache e arquivo de populacao para este run
             global _bounds_ranges
@@ -410,7 +412,7 @@ async def run_evolution(
                     callback=_de_callback,
                     workers=-1,
                     polish=False,
-                    tol=0.0,
+                    tol=1e-15,
                     mutation=(0.7, 1.5),
                     recombination=0.9,
                     strategy="randtobest1bin",

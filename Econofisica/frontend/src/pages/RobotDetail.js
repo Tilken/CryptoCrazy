@@ -67,6 +67,7 @@ export default function RobotDetail() {
 
   const storeRobots = useStore((s) => s.robots);
   const recentEvents = useStore((s) => s.recentEvents);
+  const addToast = useStore((s) => s.addToast);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -134,7 +135,7 @@ export default function RobotDetail() {
     } catch (e) {
       const detail = e.response?.data?.detail;
       const msg = typeof detail === 'string' ? detail : Array.isArray(detail) ? detail.map((x) => x.msg || JSON.stringify(x)).join(', ') : e.message || 'Erro';
-      alert(msg);
+      addToast(msg, 'error');
     }
   };
 

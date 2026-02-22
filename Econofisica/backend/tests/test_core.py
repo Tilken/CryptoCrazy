@@ -426,13 +426,13 @@ class TestStrategyGenome:
     """Genome serialization and round-trips."""
 
     def test_genome_keys_count(self):
-        assert len(GENOME_KEYS) == 32, f"Expected 32 genome keys, got {len(GENOME_KEYS)}"
+        assert len(GENOME_KEYS) == 39, f"Expected 39 genome keys, got {len(GENOME_KEYS)}"
 
     def test_to_vector_from_vector_roundtrip(self):
-        """to_vector -> from_vector should preserve all 32 params."""
+        """to_vector -> from_vector should preserve all 39 params."""
         g1 = StrategyGenome()
         vec = g1.to_vector()
-        assert len(vec) == 32, f"Vector should have 32 elements, got {len(vec)}"
+        assert len(vec) == 39, f"Vector should have 39 elements, got {len(vec)}"
 
         g2 = StrategyGenome.from_vector(vec)
         vec2 = g2.to_vector()
@@ -440,7 +440,7 @@ class TestStrategyGenome:
 
     def test_bounds_returns_32_tuples(self):
         bounds = StrategyGenome.bounds()
-        assert len(bounds) == 32
+        assert len(bounds) == 39
         for lo, hi in bounds:
             assert lo < hi, f"Bound ({lo}, {hi}) invalid"
 

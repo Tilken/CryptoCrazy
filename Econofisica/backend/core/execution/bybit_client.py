@@ -57,10 +57,10 @@ class BybitClient:
 
     # ── Dados de Mercado (público) ────────────────────────────────────────────
 
-    async def _fetch_klines(self, symbol: str, interval: str, limit: int, start_ms: Optional[int], end_ms: Optional[int]) -> pd.DataFrame:
+    async def _fetch_klines(self, symbol: str, interval: str, limit: int, start_ms: Optional[int], end_ms: Optional[int], category: str = "linear") -> pd.DataFrame:
         bybit_interval = TIMEFRAME_MAP.get(interval, interval)
         params = {
-            "category": "linear",
+            "category": category,
             "symbol": symbol,
             "interval": bybit_interval,
             "limit": min(limit, 1000),
@@ -104,9 +104,10 @@ class BybitClient:
         limit: int = 200,
         start_ms: Optional[int] = None,
         end_ms: Optional[int] = None,
+        category: str = "linear",
     ) -> pd.DataFrame:
         try:
-            return await self.cb_data.call(self._fetch_klines, symbol, interval, limit, start_ms, end_ms)
+            return await self.cb_data.call(self._fetch_klines, symbol, interval, limit, start_ms, end_ms, category)
         except CircuitBreakerOpenException as e:
             logger.error(str(e))
             return pd.DataFrame()
@@ -114,10 +115,10 @@ class BybitClient:
             logger.error(f"Erro ao buscar klines {symbol} {interval}: {e}")
             return pd.DataFrame()
 
-    async def _fetch_ticker(self, symbol: str) -> Optional[dict]:
+    async def _fetch_ticker(self, symbol: str, category: str = "linear") -> Optional[dict]:
         resp = await self._client.get(
             f"{self.base_url}/v5/market/tickers",
-            params={"category": "linear", "symbol": symbol},
+            params={"category": category, "symbol": symbol},
         )
         resp.raise_for_status()
         data = resp.json()
@@ -133,15 +134,15 @@ class BybitClient:
             }
         raise Exception(f"Bybit API ticker erro: {data.get('retMsg')}")
 
-    async def get_ticker(self, symbol: str) -> Optional[dict]:
+    async def get_ticker(self, symbol: str, category: str = "linear") -> Optional[dict]:
         try:
-            return await self.cb_data.call(self._fetch_ticker, symbol)
+            return await self.cb_data.call(self._fetch_ticker, symbol, category)
         except Exception as e:
             logger.error(f"Erro ao buscar ticker {symbol}: {e}")
             return None
 
-    async def get_current_price(self, symbol: str) -> Optional[float]:
-        ticker = await self.get_ticker(symbol)
+    async def get_current_price(self, symbol: str, category: str = "linear") -> Optional[float]:
+        ticker = await self.get_ticker(symbol, category=category)
         return ticker["last_price"] if ticker else None
 
     # ── Microestrutura (Novo Tier 0) ────────────────────────────────────────

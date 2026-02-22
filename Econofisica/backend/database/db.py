@@ -4,6 +4,7 @@ Configuração do banco de dados SQLite com SQLAlchemy async.
 Usa settings.database_url do .env quando disponível.
 """
 import os
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 
@@ -16,8 +17,24 @@ except Exception:
     DB_PATH = os.path.join(BASE_DIR, "econofisica.db")
     DATABASE_URL = f"sqlite+aiosqlite:///{DB_PATH}"
 
-engine = create_async_engine(DATABASE_URL, echo=False)
+engine = create_async_engine(
+    DATABASE_URL, 
+    echo=False,
+    connect_args={"timeout": 30},
+    pool_pre_ping=True
+)
 AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)
+
+
+# WAL mode para melhor concorrencia em SQLite
+if "sqlite" in DATABASE_URL:
+    @event.listens_for(engine.sync_engine, "connect")
+    def _set_sqlite_pragma(dbapi_conn, connection_record):
+        cursor = dbapi_conn.cursor()
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA synchronous=NORMAL")
+        cursor.execute("PRAGMA busy_timeout=5000")
+        cursor.close()
 
 
 class Base(DeclarativeBase):

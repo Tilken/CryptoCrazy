@@ -86,6 +86,7 @@ export default function Backtest() {
   const [result, setResult] = useState(null);
   const [candles, setCandles] = useState([]);
   const setBacktesting = useStore(s => s.setBacktesting);
+  const addToast = useStore(s => s.addToast);
 
   const [form, setForm] = useState({
     symbol: 'BTCUSDT',
@@ -122,7 +123,7 @@ export default function Backtest() {
       setCandles(candleData.candles);
 
     } catch (e) {
-      alert("Falha no Backtest: " + (e.response?.data?.detail || e.message));
+      addToast("Falha no Backtest: " + (e.response?.data?.detail || e.message), 'error');
     } finally {
       setLoading(false);
       setBacktesting(false);

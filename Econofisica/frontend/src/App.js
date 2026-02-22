@@ -12,6 +12,8 @@ import AssetManager from './pages/AssetManager';
 import StrategyLibrary from './pages/StrategyLibrary';
 import Portfolio from './pages/Portfolio';
 import Login from './pages/Login';
+import ToastContainer from './components/Toast/Toast';
+import ErrorBoundary from './components/ErrorBoundary';
 import useStore from './store/useStore';
 import { verifyToken } from './services/api';
 
@@ -79,21 +81,24 @@ export default function App() {
         <div style={styles.main}>
           <Header />
           <div style={styles.content}>
-            <Routes>
-              <Route path="/" element={<Navigate to="/dashboard" replace />} />
-              <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/robots" element={<Robots />} />
-              <Route path="/robots/:id" element={<RobotDetail />} />
-              <Route path="/backtest" element={<Backtest />} />
-              <Route path="/evolution" element={<Evolution />} />
-              <Route path="/library" element={<StrategyLibrary />} />
-              <Route path="/portfolio" element={<Portfolio />} />
-              <Route path="/assets" element={<AssetManager />} />
-              <Route path="/settings" element={<Settings />} />
-              <Route path="*" element={<Navigate to="/dashboard" replace />} />
-            </Routes>
+            <ErrorBoundary>
+              <Routes>
+                <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/robots" element={<Robots />} />
+                <Route path="/robots/:id" element={<RobotDetail />} />
+                <Route path="/backtest" element={<Backtest />} />
+                <Route path="/evolution" element={<Evolution />} />
+                <Route path="/library" element={<StrategyLibrary />} />
+                <Route path="/portfolio" element={<Portfolio />} />
+                <Route path="/assets" element={<AssetManager />} />
+                <Route path="/settings" element={<Settings />} />
+                <Route path="*" element={<Navigate to="/dashboard" replace />} />
+              </Routes>
+            </ErrorBoundary>
           </div>
         </div>
+        <ToastContainer />
       </div>
     </BrowserRouter>
   );

@@ -24,6 +24,7 @@ Suporta rolling walk-forward via evaluate_genome_walk_forward().
 """
 import logging
 import numpy as np
+import pandas as pd
 from dataclasses import dataclass
 from typing import Optional, List
 
@@ -250,8 +251,27 @@ def _evaluate_single_window(
 
         # ── Pré-computação ──────────────────────────────────────────────────
         returns_full = np.diff(np.log(prices + 1e-10))
-        # ... resta do setup
-        
+
+        # Kalman filter full-pass para pre-computar precos justos
+        kalman_xs_full, _ = BaseStrategy.kalman_filter(prices, genome.kalman_q, genome.kalman_r)
+
+        # Lookback para slicing de sub-dataframes
+        lookback = max(500, warmup + 50)
+
+        # Cache de features fisicas (reset por janela)
+        _phys_cache = {}
+
+        # Estado do backtest
+        cap = capital
+        position = None
+        trades = []
+        equity = [cap]
+        trade_returns = []
+        n_longs = 0
+        n_shorts = 0
+        p_win_predictions = []
+        outcomes = []
+
         for i in range(actual_start, min(end_idx, n)):
             # ── Sinal de estratégia com fatiamento NumPy ──
             lb_start = max(0, i + 1 - lookback)
