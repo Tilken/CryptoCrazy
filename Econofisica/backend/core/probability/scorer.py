@@ -46,6 +46,11 @@ class ScorerWeights:
     w_psd: float = 0.3        # PSD beta (pink noise ≈ 1 → favorece)
     # Quant Research
     w_autocorr: float = 0.0   # Autocorrelacao (evolvido pelo DE)
+    # Tier 0: Microestrutura
+    w_obi: float = 0.6        # Order Book Imbalance (favorece lado com mais volume)
+    w_tfi: float = 0.5        # Trade Flow Imbalance (favorece lado agressor)
+    w_vpin: float = -0.4      # VPIN (alta toxicidade penaliza P_win)
+    w_oi: float = 0.3         # Open Interest (confirmação de tendência)
 
 
 class TradeScorer:
@@ -59,6 +64,8 @@ class TradeScorer:
     - Alta volatilidade → penaliza entrada
     - Lyapunov positivo (caos) → penaliza
     - PSD beta ≈ 1 (pink noise) → mercado com estrutura útil
+    - OBI/TFI positivo → favorece compra
+    - VPIN alto → toxicidade, penaliza
     """
 
     def __init__(self, weights: Optional[ScorerWeights] = None):
@@ -115,6 +122,26 @@ class TradeScorer:
         else:
             f_autocorr = 0.0
 
+        # ── Microestrutura (Tier 0) ──────────────────────────────────────────
+        # OBI/TFI: positivo favorece compra
+        obi = float(features.get("obi", 0.0))
+        tfi = float(features.get("tfi", 0.0))
+        vpin = float(features.get("vpin", 0.0))
+        oi_change = float(features.get("oi_change", 0.0)) # % de mudança do OI
+
+        if action == "buy":
+            f_obi = float(np.clip(obi, -1.0, 1.0))
+            f_tfi = float(np.clip(tfi, -1.0, 1.0))
+            f_oi = float(np.clip(oi_change * 5.0, -1.0, 1.0)) # Sensível a mudanças de 20%
+        elif action == "sell":
+            f_obi = float(np.clip(-obi, -1.0, 1.0))
+            f_tfi = float(np.clip(-tfi, -1.0, 1.0))
+            f_oi = float(np.clip(oi_change * 5.0, -1.0, 1.0)) # OI subindo confirma tendência em ambos lados
+        else:
+            f_obi = f_tfi = f_oi = 0.0
+
+        f_vpin = float(np.clip(-vpin, -1.0, 0.0)) # Apenas penaliza
+
         return {
             "f_hurst": f_hurst,
             "f_entropy": f_entropy,
@@ -127,6 +154,10 @@ class TradeScorer:
             "f_lyapunov": f_lyapunov,
             "f_psd": f_psd,
             "f_autocorr": f_autocorr,
+            "f_obi": f_obi,
+            "f_tfi": f_tfi,
+            "f_vpin": f_vpin,
+            "f_oi": f_oi,
         }
 
     def score(self, features: dict, action: str) -> tuple:
@@ -136,7 +167,8 @@ class TradeScorer:
         Args:
             features: Dict com hurst, entropy, dfa_alpha, vol_ratio,
                       regime_stability, levy_tail, kalman_deviation,
-                      tsallis_entropy, lyapunov_exponent, psd_beta
+                      tsallis_entropy, lyapunov_exponent, psd_beta,
+                      obi, tfi, vpin, oi_change
             action: "buy" | "sell" | "hold"
 
         Returns:
@@ -161,6 +193,10 @@ class TradeScorer:
             + w.w_lyapunov * f["f_lyapunov"]
             + w.w_psd * f["f_psd"]
             + w.w_autocorr * f["f_autocorr"]
+            + w.w_obi * f["f_obi"]
+            + w.w_tfi * f["f_tfi"]
+            + w.w_vpin * f["f_vpin"]
+            + w.w_oi * f["f_oi"]
         )
 
         p_win = _sigmoid(logit)
@@ -177,6 +213,10 @@ class TradeScorer:
             "lyapunov": round(w.w_lyapunov * f["f_lyapunov"], 4),
             "psd_beta": round(w.w_psd * f["f_psd"], 4),
             "autocorr": round(w.w_autocorr * f["f_autocorr"], 4),
+            "obi": round(w.w_obi * f["f_obi"], 4),
+            "tfi": round(w.w_tfi * f["f_tfi"], 4),
+            "vpin": round(w.w_vpin * f["f_vpin"], 4),
+            "oi": round(w.w_oi * f["f_oi"], 4),
         }
 
         return round(float(p_win), 4), contributions
@@ -217,6 +257,10 @@ class TradeScorer:
             w.w_lyapunov += learning_rate * error * f["f_lyapunov"]
             w.w_psd += learning_rate * error * f["f_psd"]
             w.w_autocorr += learning_rate * error * f["f_autocorr"]
+            w.w_obi += learning_rate * error * f["f_obi"]
+            w.w_tfi += learning_rate * error * f["f_tfi"]
+            w.w_vpin += learning_rate * error * f["f_vpin"]
+            w.w_oi += learning_rate * error * f["f_oi"]
 
         logger.info(f"Pesos atualizados com {len(trade_outcomes)} trades")
 
@@ -229,6 +273,7 @@ class TradeScorer:
             "w_stability": w.w_stability, "w_tsallis": w.w_tsallis,
             "w_lyapunov": w.w_lyapunov, "w_psd": w.w_psd,
             "w_autocorr": w.w_autocorr,
+            "w_obi": w.w_obi, "w_tfi": w.w_tfi, "w_vpin": w.w_vpin, "w_oi": w.w_oi,
         }
 
     def load_weights_dict(self, d: dict):
@@ -245,3 +290,7 @@ class TradeScorer:
         w.w_lyapunov = float(d.get("w_lyapunov", w.w_lyapunov))
         w.w_psd = float(d.get("w_psd", w.w_psd))
         w.w_autocorr = float(d.get("w_autocorr", w.w_autocorr))
+        w.w_obi = float(d.get("w_obi", w.w_obi))
+        w.w_tfi = float(d.get("w_tfi", w.w_tfi))
+        w.w_vpin = float(d.get("w_vpin", w.w_vpin))
+        w.w_oi = float(d.get("w_oi", w.w_oi))

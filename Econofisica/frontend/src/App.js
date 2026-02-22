@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Sidebar from './components/Layout/Sidebar';
 import Header from './components/Layout/Header';
@@ -8,7 +8,12 @@ import RobotDetail from './pages/RobotDetail';
 import Backtest from './pages/Backtest';
 import Settings from './pages/Settings';
 import Evolution from './pages/Evolution';
+import AssetManager from './pages/AssetManager';
+import StrategyLibrary from './pages/StrategyLibrary';
+import Portfolio from './pages/Portfolio';
+import Login from './pages/Login';
 import useStore from './store/useStore';
+import { verifyToken } from './services/api';
 
 const styles = {
   app: {
@@ -17,6 +22,7 @@ const styles = {
     background: '#0f1117',
     color: '#e2e8f0',
     overflow: 'hidden',
+    fontFamily: 'Inter, system-ui, sans-serif',
   },
   main: {
     flex: 1,
@@ -32,11 +38,39 @@ const styles = {
 };
 
 export default function App() {
+  const [isAuthenticated, setIsAuthenticated] = useState(!!localStorage.getItem('econofisica_token'));
+  const [isVerifying, setIsVerifying] = useState(true);
   const connectWebSocket = useStore((s) => s.connectWebSocket);
 
   useEffect(() => {
-    connectWebSocket();
+    const checkAuth = async () => {
+      const token = localStorage.getItem('econofisica_token');
+      if (token) {
+        try {
+          await verifyToken();
+          setIsAuthenticated(true);
+          connectWebSocket();
+        } catch (e) {
+          localStorage.removeItem('econofisica_token');
+          setIsAuthenticated(false);
+        }
+      }
+      setIsVerifying(false);
+    };
+    checkAuth();
   }, [connectWebSocket]);
+
+  if (isVerifying) {
+    return (
+      <div style={{...styles.app, justifyContent: 'center', alignItems: 'center'}}>
+        <div style={{color: '#718096', fontSize: 14}}>Iniciando Econofísica...</div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Login onLogin={() => setIsAuthenticated(true)} />;
+  }
 
   return (
     <BrowserRouter>
@@ -52,7 +86,11 @@ export default function App() {
               <Route path="/robots/:id" element={<RobotDetail />} />
               <Route path="/backtest" element={<Backtest />} />
               <Route path="/evolution" element={<Evolution />} />
+              <Route path="/library" element={<StrategyLibrary />} />
+              <Route path="/portfolio" element={<Portfolio />} />
+              <Route path="/assets" element={<AssetManager />} />
               <Route path="/settings" element={<Settings />} />
+              <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
           </div>
         </div>

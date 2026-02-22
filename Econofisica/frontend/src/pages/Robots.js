@@ -35,6 +35,13 @@ const S = {
       : status === 'paused' ? 'rgba(236,201,75,0.15)' : 'rgba(113,128,150,0.15)',
     color: status === 'active' ? '#48bb78' : status === 'paused' ? '#ecc94b' : '#718096',
   }),
+  badgeEnsemble: {
+    display: 'inline-block', padding: '3px 8px', borderRadius: 6, fontSize: 10, fontWeight: 800,
+    background: 'rgba(124,106,247,0.2)', color: '#7c6af7',
+    border: '1px solid rgba(124,106,247,0.3)',
+    marginLeft: 8, verticalAlign: 'middle',
+    textTransform: 'uppercase', letterSpacing: '0.5px'
+  },
   row: { display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 6 },
   rowLabel: { color: '#718096' },
   rowValue: { color: '#cbd5e0', fontWeight: 500 },
@@ -99,13 +106,21 @@ function RobotCard({ robot, onRefresh, onView }) {
     <div style={S.card}>
       <div style={S.cardHeader}>
         <div>
-          <div style={S.cardName}>{robot.name}</div>
+          <div style={{ display: 'flex', alignItems: 'center' }}>
+            <div style={S.cardName}>{robot.name}</div>
+            {robot.ensemble_mode && <span style={S.badgeEnsemble}>Consenso</span>}
+          </div>
           <div style={{ fontSize: 12, color: '#718096', marginTop: 3 }}>{robot.symbol} · {robot.timeframe}</div>
         </div>
         <span style={S.badge(robot.status)}>{robot.status}</span>
       </div>
 
-      <div style={S.row}><span style={S.rowLabel}>Estratégia</span><span style={S.rowValue}>{robot.strategy}</span></div>
+      <div style={S.row}>
+        <span style={S.rowLabel}>Estratégia</span>
+        <span style={S.rowValue}>
+          {robot.ensemble_mode ? `Ensemble (${robot.ensemble_genomes?.length || 0} agentes)` : robot.strategy}
+        </span>
+      </div>
       <div style={S.row}><span style={S.rowLabel}>Modo</span><span style={S.rowValue}>{robot.mode}</span></div>
       <div style={S.row}><span style={S.rowLabel}>Capital</span><span style={S.rowValue}>${robot.capital_current?.toFixed(2)}</span></div>
       <div style={S.row}>

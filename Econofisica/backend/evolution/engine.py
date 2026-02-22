@@ -117,39 +117,36 @@ def _update_archive(vec_norm: np.ndarray, fitness: float):
         del _population_archive[_ARCHIVE_MAX:]
 
 
-def _de_objective(vec: np.ndarray) -> float:
-    """Funcao objetivo em nivel de modulo (picklable). Usa _de_context."""
-    ctx = _de_context.get("current") or {}
-
-    # Verifica cache antes de re-avaliar (evita trabalho duplicado)
+def _de_objective(vec: np.ndarray, df, macro_df, capital, position_size, wf_windows, wf_aggregation) -> float:
+    """Funcao objetivo em nivel de modulo (picklable). Recebe dados via args."""
+    # Verifica cache antes de re-avaliar (local ao worker se workers > 1)
     cache_key = vec.tobytes()
     cached = _result_cache.get(cache_key)
     if cached is not None:
         return -cached.fitness
 
     genome = StrategyGenome.from_vector(vec)
-    wf_windows = ctx.get("wf_windows")
-    wf_aggregation = ctx.get("wf_aggregation", "mean")
 
     if wf_windows:
         result = evaluate_genome_walk_forward(
             genome,
-            ctx.get("df"),
+            df,
             windows=wf_windows,
-            capital=ctx.get("capital", 1000.0),
-            position_size=ctx.get("position_size", 100.0),
+            capital=capital,
+            position_size=position_size,
             aggregation=wf_aggregation,
+            macro_df=macro_df, # Passa DataFrame de tendência macro
         )
     else:
         result = evaluate_genome(
             genome,
-            ctx.get("df"),
-            ctx.get("capital", 1000.0),
-            ctx.get("position_size", 100.0),
+            df,
+            capital,
+            position_size,
+            macro_df=macro_df, # Passa DataFrame de tendência macro
         )
 
-    # --- Fitness Sharing ---
-    # Penaliza genomas muito proximos de membros de alta fitness
+    # --- Fitness Sharing (Local ao worker se workers > 1) ---
     vec_norm = _normalize_vec(vec)
     penalty = _sharing_penalty(vec_norm)
     if penalty > 0:
@@ -169,18 +166,17 @@ def _de_objective(vec: np.ndarray) -> float:
     else:
         shared_result = result
 
-    # Atualiza arquivo com fitness REAL (sem penalidade)
+    # Atualiza arquivo local
     _update_archive(vec_norm, result.fitness)
 
-    # Armazena no cache o resultado REAL (para callback e logging)
-    # mas retorna fitness COM penalidade para o DE
-    _result_cache[cache_key] = result  # Cache guarda fitness real
+    # Armazena no cache local
+    _result_cache[cache_key] = result
     if len(_result_cache) > _CACHE_MAX:
         keys = list(_result_cache.keys())
         for k in keys[:_CACHE_MAX // 2]:
             _result_cache.pop(k, None)
 
-    return -shared_result.fitness  # DE minimiza, entao negamos
+    return -shared_result.fitness
 
 
 def _de_callback(xk: np.ndarray, convergence: float = None) -> bool:
@@ -203,18 +199,23 @@ def _de_callback(xk: np.ndarray, convergence: float = None) -> bool:
         # Fallback: re-avalia se nao estiver no cache (raro, mas seguro)
         genome_fb = StrategyGenome.from_vector(xk, generation=gen)
         wf_windows = ctx.get("wf_windows")
+        df_operacional = ctx.get("df")
+        df_macro = ctx.get("macro_df") # Recupera do contexto MTF
+        
         if wf_windows:
             result = evaluate_genome_walk_forward(
-                genome_fb, ctx.get("df"), windows=wf_windows,
+                genome_fb, df_operacional, windows=wf_windows,
                 capital=ctx.get("capital", 1000.0),
                 position_size=ctx.get("position_size", 100.0),
                 aggregation=ctx.get("wf_aggregation", "mean"),
+                macro_df=df_macro
             )
         else:
             result = evaluate_genome(
-                genome_fb, ctx.get("df"),
+                genome_fb, df_operacional,
                 ctx.get("capital", 1000.0),
                 ctx.get("position_size", 100.0),
+                macro_df=df_macro
             )
 
     genome = StrategyGenome.from_vector(xk, generation=gen)
@@ -238,14 +239,32 @@ def _de_callback(xk: np.ndarray, convergence: float = None) -> bool:
         "genome": genome.to_dict(),
     }
     if best_per_gen is not None:
-        best_per_gen.append(gen_dict)
-        best_per_gen.sort(key=lambda x: x["fitness"], reverse=True)
-        del best_per_gen[20:]
-        if status and best_per_gen:
-            status.population = best_per_gen[:10]
-            status.avg_fitness = float(np.mean([g["fitness"] for g in status.population]))
-
-    logger.info(
+            best_per_gen.append(gen_dict)
+            best_per_gen.sort(key=lambda x: x["fitness"], reverse=True)
+            del best_per_gen[20:]
+            
+            if status and best_per_gen:
+                status.population = best_per_gen[:10]
+                status.avg_fitness = float(np.mean([g["fitness"] for g in status.population]))
+        
+            # --- NOVO: Checkpoint Progressivo ---
+            # Salva o melhor desta geração no banco imediatamente
+            db_fn = ctx.get("db_save_fn")
+            if db_fn:
+                # Usamos asyncio.run_coroutine_threadsafe se necessário, 
+                # mas como db_fn costuma ser async, rodamos via loop.
+                try:
+                    loop = ctx.get("loop")
+                    if loop:
+                        best = best_per_gen[0]
+                        loop.call_soon_threadsafe(
+                            lambda: asyncio.create_task(db_fn(task_id, best["genome"], best))
+                        )
+                except Exception as e:
+                    logger.error(f"[Checkpoint] Falha ao salvar: {e}")
+        
+            logger.info(
+        
         f"[Evo {task_id[:8]}] Gen {gen+1}/{generations} "
         f"fitness={result.fitness:.4f} sharpe={result.sharpe:.3f} "
         f"trades={result.n_trades} (L:{result.n_longs}/S:{result.n_shorts}) "
@@ -276,9 +295,9 @@ class EvoStatus:
 
 async def run_evolution(
     task_id: str,
-    df,                              # pandas DataFrame com OHLCV historico
+    df_base_5m,                      # Agora esperamos a base 5m pura para fazer resample MTF
     symbol: str,
-    timeframe: str,
+    timeframe: str = "15m",          # Ignorado no MTF real (usaremos 15m operacional)
     population_size: int = 20,
     generations: int = 30,
     capital: float = 1000.0,
@@ -288,10 +307,19 @@ async def run_evolution(
     wf_config: Optional[WalkForwardConfig] = None,
 ) -> None:
     """
-    Roda evolucao em background, salvando resultados progressivamente.
-
-    Usa scipy DE internamente via ThreadPoolExecutor para nao bloquear o event loop.
+    Roda evolucao Multi-Timeframe (MTF) em background.
     """
+    # --- Trava de Segurança: Mata evoluções anteriores para o mesmo símbolo ---
+    for tid, entry in list(_active_evolutions.items()):
+        status_obj = entry.get("status")
+        if status_obj and status_obj.status == "running":
+            # Se for o mesmo símbolo ou se quisermos apenas uma evolução global por vez
+            logger.warning(f"[Evo] Cancelando tarefa anterior {tid} para iniciar {task_id}")
+            cancel_evolution(tid)
+            await asyncio.sleep(1) # Tempo para limpeza de memória
+
+    from backend.core.data.central import TIMEFRAME_MINUTES
+    
     status = EvoStatus()
     status.task_id = task_id
     status.status = "running"
@@ -303,30 +331,31 @@ async def run_evolution(
         "cancelled": False,
     }
 
-    if df is None:
+    if df_base_5m is None or df_base_5m.empty:
         status.status = "error"
-        status.error = "DataFrame de dados eh None. Use a central de dados (download-base) primeiro."
-        status.finished_at = datetime.now(timezone.utc)
-        return
-    try:
-        import pandas as pd
-        if not isinstance(df, pd.DataFrame) or df.empty or len(df) < 200:
-            status.status = "error"
-            status.error = f"Dados insuficientes: preciso de pelo menos 200 candles (recebidos {len(df) if hasattr(df, '__len__') else 0})."
-            status.finished_at = datetime.now(timezone.utc)
-            return
-    except Exception:
-        status.status = "error"
-        status.error = "Dados invalidos (nao eh DataFrame com 200+ candles)."
+        status.error = "DataFrame de base 5m vazio. Sincronize o ativo primeiro."
         status.finished_at = datetime.now(timezone.utc)
         return
 
     logger.info(
-        f"[Evo {task_id[:8]}] Iniciando: {symbol} {timeframe} "
-        f"pop={population_size} gen={generations} candles={len(df)}"
+        f"[Evo {task_id[:8]}] Iniciando MTF (15m+4h): {symbol} "
+        f"pop={population_size} gen={generations} candles_base={len(df_base_5m)}"
     )
 
     try:
+        # --- Geração de DataFrames MTF ---
+        # 1. Operacional (15m)
+        df_15m = df_base_5m.resample("15min").agg({
+            "timestamp": "first", "open": "first", "high": "max",
+            "low": "min", "close": "last", "volume": "sum"
+        }).dropna()
+        
+        # 2. Macro (4h)
+        df_4h = df_base_5m.resample("240min").agg({
+            "timestamp": "first", "open": "first", "high": "max",
+            "low": "min", "close": "last", "volume": "sum"
+        }).dropna()
+
         loop = asyncio.get_event_loop()
         best_per_gen: list = []
         gen_counter = [0]
@@ -337,44 +366,27 @@ async def run_evolution(
 
             bounds = StrategyGenome.bounds()
             n_params = len(bounds)
-
-            # --- Fix critico: popsize correto ---
-            # scipy DE cria `popsize * n_params` individuos totais.
             popsize = max(1, round(population_size / n_params))
-            actual_pop = popsize * n_params
-            logger.info(
-                f"[Evo {task_id[:8]}] DE: n_params={n_params} popsize={popsize} "
-                f"-> populacao real={actual_pop} (pedido={population_size})"
-            )
 
             # Limpa cache e arquivo de populacao para este run
             global _bounds_ranges
             _result_cache.clear()
             _population_archive.clear()
-            _bounds_ranges = None  # Recalcula bounds (podem ter mudado com novos params)
+            _bounds_ranges = None 
 
-            # Seed aleatorio para diversidade entre runs
             seed = int(time.time() * 1000) % (2**31)
 
-            # Walk-forward: gera janelas se configurado
+            # Walk-forward: gera janelas baseadas no DF operacional (15m)
             wf_windows = None
             wf_aggregation = "mean"
             if wf_config and wf_config.n_windows > 1:
-                wf_windows = generate_walk_forward_windows(len(df), wf_config)
+                wf_windows = generate_walk_forward_windows(len(df_15m), wf_config)
                 wf_aggregation = wf_config.aggregation
-                logger.info(
-                    f"[Evo {task_id[:8]}] Walk-Forward: {len(wf_windows)} janelas, "
-                    f"aggregation={wf_aggregation}"
-                )
-                for wi, (ts, te, vs, ve) in enumerate(wf_windows):
-                    logger.info(
-                        f"  Janela {wi+1}: Train [{ts},{te}] Test [{vs},{ve}] "
-                        f"({ve-vs} barras OOS)"
-                    )
 
             # Contexto para _de_objective e _de_callback
             _de_context["current"] = {
-                "df": df,
+                "df": df_15m,
+                "macro_df": df_4h,
                 "capital": capital,
                 "position_size": position_size,
                 "status": status,
@@ -384,22 +396,25 @@ async def run_evolution(
                 "gen_counter": gen_counter,
                 "wf_windows": wf_windows,
                 "wf_aggregation": wf_aggregation,
+                "db_save_fn": db_save_fn,
+                "loop": loop,
             }
             try:
                 result_de = differential_evolution(
                     _de_objective,
                     bounds,
+                    args=(df_15m, df_4h, capital, position_size, wf_windows, wf_aggregation),
                     maxiter=generations,
                     popsize=popsize,
                     seed=seed,
                     callback=_de_callback,
-                    workers=1,
+                    workers=-1,
                     polish=False,
-                    tol=0.0,                    # Nao para por convergencia (roda todas as geracoes)
-                    mutation=(0.7, 1.5),         # Mais agressivo: mais exploracao
-                    recombination=0.9,           # Mais crossover: mais mistura de genes
-                    strategy="randtobest1bin",   # Mistura do melhor com aleatorio
-                    updating="immediate",
+                    tol=0.0,
+                    mutation=(0.7, 1.5),
+                    recombination=0.9,
+                    strategy="randtobest1bin",
+                    updating="deferred",
                 )
             finally:
                 _de_context.pop("current", None)

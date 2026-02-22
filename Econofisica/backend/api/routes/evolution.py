@@ -5,7 +5,7 @@ Permite criar, monitorar, cancelar e deployar genomas de estratégias evoluídas
 """
 import uuid
 import logging
-from typing import Optional
+from typing import Optional, List, Dict
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends
 from pydantic import BaseModel, Field
@@ -52,16 +52,23 @@ class DeployRequest(BaseModel):
 
 
 class PortfolioStartRequest(BaseModel):
-    symbols: list = Field(..., min_length=2, max_length=20, examples=[["BTCUSDT", "ETHUSDT", "SOLUSDT"]])
-    timeframe: str = Field("1h", examples=["15m", "1h", "4h"])
-    population_size: int = Field(20, ge=5, le=100)
-    generations: int = Field(30, ge=5, le=200)
-    capital: float = Field(1000.0, gt=0)
-    position_size: float = Field(100.0, gt=0)
-    days: int = Field(30, ge=7, le=730)
-    portfolio_method: str = Field("risk_parity", examples=["equal", "inverse_variance", "risk_parity", "min_variance"])
-    wf_windows: int = Field(1, ge=1, le=10)
-    wf_aggregation: str = Field("mean")
+    symbols: List[str] = Field(..., min_length=2, max_length=20)
+    timeframe: str = "15m"
+    population_size: int = 20
+    generations: int = 30
+    capital: float = 1000.0
+    position_size: float = 100.0
+    days: int = 30
+    max_workers: int = 1
+    portfolio_method: str = "risk_parity"
+    wf_windows: int = 1
+    wf_aggregation: str = "mean"
+
+    model_config = {"extra": "ignore"}
+
+# Rebuild models to resolve type annotations in Pydantic v2
+PortfolioStartRequest.model_rebuild()
+EvoStartRequest.model_rebuild()
 
 
 # ── Endpoints ──────────────────────────────────────────────────────────────────
@@ -73,25 +80,22 @@ async def start_evolution(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Inicia uma evolução de estratégias em background.
-
-    Usa a central de dados (base 5m): baixa 5m em chunks se necessário,
-    depois faz resample para o timeframe pedido. Suporta 2 anos sem rebaixar.
+    Inicia uma evolução MTF em background usando a base 5m.
     """
-    # Central: base 5m + resample (garante dados antes de passar ao DE)
-    df = await get_klines_central(
+    # Carrega base 5m pura para permitir resamples MTF internos
+    df_base = await get_klines_central(
         symbol=req.symbol.upper(),
-        timeframe=req.timeframe,
+        timeframe="5m",
         days=req.days,
         ensure_download=True,
     )
-    if df is None or df.empty or len(df) < 200:
+    if df_base is None or df_base.empty or len(df_base) < 1000:
         raise HTTPException(
             status_code=404,
             detail=(
-                f"Dados insuficientes para {req.symbol} {req.timeframe} "
-                f"(obtidos {len(df) if df is not None and hasattr(df, '__len__') else 0} candles, mínimo 200). "
-                "Use POST /api/data/download-base para baixar a base 5m primeiro."
+                f"Dados insuficientes para {req.symbol}. "
+                f"Obtidos {len(df_base) if df_base is not None else 0} candles 5m. "
+                "Sincronize o ativo na aba Ativos primeiro."
             )
         )
 
@@ -151,7 +155,7 @@ async def start_evolution(
     background_tasks.add_task(
         run_evolution,
         task_id=task_id,
-        df=df,
+        df_base_5m=df_base,
         symbol=req.symbol.upper(),
         timeframe=req.timeframe,
         population_size=req.population_size,
@@ -248,6 +252,73 @@ async def cancel_evo(task_id: str):
     if not success:
         raise HTTPException(status_code=404, detail="Task não encontrada ou já finalizada")
     return {"task_id": task_id, "status": "cancelling"}
+
+
+@router.post("/{task_id}/deploy-ensemble")
+async def deploy_ensemble(
+    task_id: str,
+    req: DeployRequest,
+    db: AsyncSession = Depends(get_db),
+    top_n: int = 5
+):
+    """
+    Deploya o Top N genomas de uma evolução como um único Robô de Consenso (Ensemble).
+    """
+    # 1. Busca dados da evolução no banco
+    result_evo = await db.execute(select(EvolutionRun).where(EvolutionRun.task_id == task_id))
+    evo_run = result_evo.scalar_one_or_none()
+    if not evo_run:
+        raise HTTPException(status_code=404, detail="Evolução não encontrada no banco.")
+
+    # 2. Busca genomas (Top N)
+    # Primeiro tenta em memória para pegar os mais frescos, se não busca no DB
+    genomes = get_best_genomes(task_id, top_n=top_n)
+    if not genomes:
+        # Fallback DB
+        res_genomes = await db.execute(
+            select(StrategyGenomeModel)
+            .where(StrategyGenomeModel.evolution_run_id == evo_run.id)
+            .order_by(desc(StrategyGenomeModel.fitness))
+            .limit(top_n)
+        )
+        db_genomes = res_genomes.scalars().all()
+        if not db_genomes:
+            raise HTTPException(status_code=404, detail="Nenhum genoma encontrado para esta evolução.")
+        ensemble_list = [g.genome_json for g in db_genomes]
+    else:
+        ensemble_list = [g["genome"] for g in genomes]
+    
+    if not ensemble_list:
+        raise HTTPException(status_code=404, detail="Falha ao recuperar genomas.")
+
+    best_genome = ensemble_list[0]
+    
+    # Criar o robô
+    robot = RobotModel(
+        name=f"{req.name} (Ensemble {len(ensemble_list)})",
+        symbol=evo_run.symbol.split(',')[0], # Pega o primeiro se for portfólio
+        timeframe=evo_run.timeframe,
+        strategy="combined",
+        strategy_params=best_genome,
+        ensemble_mode=True,
+        ensemble_genomes=ensemble_list,
+        stop_loss_pct=best_genome.get("stop_loss_pct", 2.0),
+        take_profit_pct=best_genome.get("take_profit_pct", 4.0),
+        mode=req.mode,
+        capital_initial=req.capital,
+        capital_current=req.capital,
+        status="stopped"
+    )
+    db.add(robot)
+    await db.commit()
+    await db.refresh(robot)
+
+    return {
+        "robot_id": robot.id,
+        "name": robot.name,
+        "ensemble_size": len(ensemble_list),
+        "status": "created"
+    }
 
 
 @router.post("/{task_id}/deploy/{genome_id}")

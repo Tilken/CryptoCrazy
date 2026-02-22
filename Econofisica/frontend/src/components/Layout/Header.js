@@ -6,6 +6,9 @@ const PAGE_TITLES = {
   '/dashboard': 'Dashboard',
   '/robots': 'Gerenciar Robôs',
   '/backtest': 'Backtest de Estratégias',
+  '/evolution': 'Evolution Engine',
+  '/assets': 'Asset Manager',
+  '/data': 'Biblioteca de Estratégias',
   '/settings': 'Configurações',
 };
 

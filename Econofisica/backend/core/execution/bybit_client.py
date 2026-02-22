@@ -6,16 +6,19 @@ Suporta:
   - Preço atual via REST
   - Envio de ordens (market/limit)
   - Consulta de posições abertas
+  - Microestrutura: Order Book, Recent Trades, Open Interest
 
 Usa a biblioteca pybit para conexão.
 """
 import asyncio
 import logging
-from typing import Optional
+import time
+from typing import Optional, Dict, Any, List
 from datetime import datetime, timezone
 
 import pandas as pd
 import httpx
+from .circuit_breaker import CircuitBreaker, CircuitBreakerOpenException
 
 logger = logging.getLogger(__name__)
 
@@ -36,9 +39,7 @@ BYBIT_REST_URL = "https://api.bybit.com"
 class BybitClient:
     """
     Cliente assíncrono para a API Bybit.
-
-    Para dados públicos não é necessário API key.
-    Para ordens reais, forneça api_key e api_secret.
+    Protegido por Circuit Breaker para resiliência.
     """
 
     def __init__(self, api_key: str = None, api_secret: str = None, testnet: bool = False):
@@ -46,33 +47,17 @@ class BybitClient:
         self.api_secret = api_secret
         self.base_url = "https://api-testnet.bybit.com" if testnet else BYBIT_REST_URL
         self._client = httpx.AsyncClient(timeout=30.0)
+        
+        # Circuit Breakers separados para dados e ordens
+        self.cb_data = CircuitBreaker(failure_threshold=10, recovery_timeout=30, name="Bybit-Data")
+        self.cb_orders = CircuitBreaker(failure_threshold=3, recovery_timeout=60, name="Bybit-Orders")
 
     async def close(self):
         await self._client.aclose()
 
     # ── Dados de Mercado (público) ────────────────────────────────────────────
 
-    async def get_klines(
-        self,
-        symbol: str,
-        interval: str,
-        limit: int = 200,
-        start_ms: Optional[int] = None,
-        end_ms: Optional[int] = None,
-    ) -> pd.DataFrame:
-        """
-        Obtém candles OHLCV da Bybit.
-
-        Args:
-            symbol: Par de negociação (ex: BTCUSDT)
-            interval: Timeframe da aplicação (ex: "1h", "15m")
-            limit: Número de candles (máx 1000)
-            start_ms: Timestamp inicial em ms (opcional)
-            end_ms: Timestamp final em ms (opcional)
-
-        Returns:
-            DataFrame com colunas [timestamp, open, high, low, close, volume]
-        """
+    async def _fetch_klines(self, symbol: str, interval: str, limit: int, start_ms: Optional[int], end_ms: Optional[int]) -> pd.DataFrame:
         bybit_interval = TIMEFRAME_MAP.get(interval, interval)
         params = {
             "category": "linear",
@@ -85,69 +70,237 @@ class BybitClient:
         if end_ms:
             params["end"] = end_ms
 
+        resp = await self._client.get(f"{self.base_url}/v5/market/kline", params=params)
+        resp.raise_for_status()
+        data = resp.json()
+
+        if data.get("retCode") != 0:
+            raise Exception(f"Bybit API erro: {data.get('retMsg')}")
+
+        raw = data["result"]["list"]
+        if not raw:
+            return pd.DataFrame()
+
+        rows = []
+        for candle in reversed(raw):
+            rows.append({
+                "timestamp": int(candle[0]),
+                "open": float(candle[1]),
+                "high": float(candle[2]),
+                "low": float(candle[3]),
+                "close": float(candle[4]),
+                "volume": float(candle[5]),
+            })
+
+        df = pd.DataFrame(rows)
+        df["datetime"] = pd.to_datetime(df["timestamp"], unit="ms", utc=True)
+        df.set_index("datetime", inplace=True)
+        return df
+
+    async def get_klines(
+        self,
+        symbol: str,
+        interval: str,
+        limit: int = 200,
+        start_ms: Optional[int] = None,
+        end_ms: Optional[int] = None,
+    ) -> pd.DataFrame:
         try:
-            resp = await self._client.get(f"{self.base_url}/v5/market/kline", params=params)
-            resp.raise_for_status()
-            data = resp.json()
-
-            if data.get("retCode") != 0:
-                logger.error(f"Bybit API erro: {data.get('retMsg')}")
-                return pd.DataFrame()
-
-            raw = data["result"]["list"]
-            if not raw:
-                return pd.DataFrame()
-
-            # Bybit retorna do mais recente ao mais antigo
-            rows = []
-            for candle in reversed(raw):
-                rows.append({
-                    "timestamp": int(candle[0]),
-                    "open": float(candle[1]),
-                    "high": float(candle[2]),
-                    "low": float(candle[3]),
-                    "close": float(candle[4]),
-                    "volume": float(candle[5]),
-                })
-
-            df = pd.DataFrame(rows)
-            df["datetime"] = pd.to_datetime(df["timestamp"], unit="ms", utc=True)
-            df.set_index("datetime", inplace=True)
-            return df
-
+            return await self.cb_data.call(self._fetch_klines, symbol, interval, limit, start_ms, end_ms)
+        except CircuitBreakerOpenException as e:
+            logger.error(str(e))
+            return pd.DataFrame()
         except Exception as e:
             logger.error(f"Erro ao buscar klines {symbol} {interval}: {e}")
             return pd.DataFrame()
 
+    async def _fetch_ticker(self, symbol: str) -> Optional[dict]:
+        resp = await self._client.get(
+            f"{self.base_url}/v5/market/tickers",
+            params={"category": "linear", "symbol": symbol},
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        if data.get("retCode") == 0 and data["result"]["list"]:
+            t = data["result"]["list"][0]
+            return {
+                "symbol": t["symbol"],
+                "last_price": float(t["lastPrice"]),
+                "bid": float(t["bid1Price"]),
+                "ask": float(t["ask1Price"]),
+                "volume_24h": float(t["volume24h"]),
+                "price_change_pct_24h": float(t.get("price24hPcnt", 0)) * 100,
+            }
+        raise Exception(f"Bybit API ticker erro: {data.get('retMsg')}")
+
     async def get_ticker(self, symbol: str) -> Optional[dict]:
-        """Obtém ticker atual (último preço, etc.)."""
         try:
-            resp = await self._client.get(
-                f"{self.base_url}/v5/market/tickers",
-                params={"category": "linear", "symbol": symbol},
-            )
-            resp.raise_for_status()
-            data = resp.json()
-            if data.get("retCode") == 0 and data["result"]["list"]:
-                t = data["result"]["list"][0]
-                return {
-                    "symbol": t["symbol"],
-                    "last_price": float(t["lastPrice"]),
-                    "bid": float(t["bid1Price"]),
-                    "ask": float(t["ask1Price"]),
-                    "volume_24h": float(t["volume24h"]),
-                    "price_change_pct_24h": float(t.get("price24hPcnt", 0)) * 100,
-                }
+            return await self.cb_data.call(self._fetch_ticker, symbol)
         except Exception as e:
             logger.error(f"Erro ao buscar ticker {symbol}: {e}")
-        return None
+            return None
 
     async def get_current_price(self, symbol: str) -> Optional[float]:
-        """Retorna o último preço de um símbolo."""
         ticker = await self.get_ticker(symbol)
         return ticker["last_price"] if ticker else None
 
+    # ── Microestrutura (Novo Tier 0) ────────────────────────────────────────
+
+    async def _fetch_orderbook(self, symbol: str, limit: int = 50) -> Dict[str, Any]:
+        """Busca L2 Order Book snapshot."""
+        resp = await self._client.get(
+            f"{self.base_url}/v5/market/orderbook",
+            params={"category": "linear", "symbol": symbol, "limit": limit}
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        if data.get("retCode") == 0:
+            return data["result"]
+        raise Exception(f"Bybit API orderbook erro: {data.get('retMsg')}")
+
+    async def get_orderbook(self, symbol: str, limit: int = 50) -> Dict[str, Any]:
+        """
+        Retorna {s: symbol, b: [[price, size], ...], a: [[price, size], ...], ts: timestamp}
+        """
+        try:
+            return await self.cb_data.call(self._fetch_orderbook, symbol, limit)
+        except Exception as e:
+            logger.error(f"Erro Orderbook {symbol}: {e}")
+            return {}
+
+    async def _fetch_recent_trades(self, symbol: str, limit: int = 500) -> List[Dict[str, Any]]:
+        """Busca trades recentes públicos."""
+        resp = await self._client.get(
+            f"{self.base_url}/v5/market/recent-trade",
+            params={"category": "linear", "symbol": symbol, "limit": limit}
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        if data.get("retCode") == 0:
+            return data["result"]["list"]
+        raise Exception(f"Bybit API trades erro: {data.get('retMsg')}")
+
+    async def get_public_trade_history(self, symbol: str, limit: int = 500) -> List[Dict[str, Any]]:
+        """
+        Retorna lista de trades: [{execId, symbol, price, size, side, time, isBlockTrade}, ...]
+        Side = Buy (Taker Buy) ou Sell (Taker Sell)
+        """
+        try:
+            return await self.cb_data.call(self._fetch_recent_trades, symbol, limit)
+        except Exception as e:
+            logger.error(f"Erro Trades {symbol}: {e}")
+            return []
+
+    async def _fetch_open_interest(self, symbol: str, interval: str = "1h") -> List[Dict[str, Any]]:
+        """Busca histórico de Open Interest."""
+        time_map = {"5m": "5min", "15m": "15min", "30m": "30min", "1h": "1h", "4h": "4h", "1d": "1d"}
+        bybit_interval = time_map.get(interval, "1h")
+        
+        resp = await self._client.get(
+            f"{self.base_url}/v5/market/open-interest",
+            params={"category": "linear", "symbol": symbol, "intervalTime": bybit_interval, "limit": 50}
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        if data.get("retCode") == 0:
+            return data["result"]["list"]
+        raise Exception(f"Bybit API OI erro: {data.get('retMsg')}")
+
+    async def get_open_interest(self, symbol: str, interval: str = "1h") -> List[Dict[str, Any]]:
+        """
+        Retorna histórico de OI: [{openInterest, timestamp}, ...]
+        """
+        try:
+            return await self.cb_data.call(self._fetch_open_interest, symbol, interval)
+        except Exception as e:
+            logger.error(f"Erro OI {symbol}: {e}")
+            return []
+
+    # ── Posições (requer autenticação) ────────────────────────────────────────
+
+    async def _fetch_positions(self, symbol: str) -> List[Dict[str, Any]]:
+        from pybit.unified_trading import HTTP
+        session = HTTP(
+            api_key=self.api_key,
+            api_secret=self.api_secret,
+            testnet=(self.base_url == "https://api-testnet.bybit.com")
+        )
+        result = session.get_positions(category="linear", symbol=symbol)
+        if result["retCode"] == 0:
+            return result["result"]["list"]
+        else:
+            raise Exception(f"Erro Bybit Posicoes: {result['retMsg']}")
+
+    async def get_positions(self, symbol: str) -> List[Dict[str, Any]]:
+        """Retorna lista de posições abertas para um símbolo."""
+        if not self.api_key or not self.api_secret:
+            return []
+        try:
+            return await self.cb_data.call(self._fetch_positions, symbol)
+        except Exception as e:
+            logger.error(f"Erro ao buscar posições {symbol}: {e}")
+            return []
+
+    async def set_leverage(self, symbol: str, leverage: float) -> bool:
+        """Configura alavancagem para o símbolo na Bybit."""
+        if not self.api_key or not self.api_secret:
+            return False
+        
+        async def _set():
+            from pybit.unified_trading import HTTP
+            session = HTTP(
+                api_key=self.api_key,
+                api_secret=self.api_secret,
+                testnet=(self.base_url == "https://api-testnet.bybit.com")
+            )
+            # Bybit aceita leverage como string ou int
+            lev_str = str(round(float(leverage), 2))
+            result = session.set_leverage(
+                category="linear",
+                symbol=symbol,
+                buyLeverage=lev_str,
+                sellLeverage=lev_str,
+            )
+            if result["retCode"] == 0 or "already set" in result["retMsg"]:
+                return True
+            else:
+                logger.error(f"Erro Bybit SetLeverage: {result['retMsg']}")
+                return False
+
+        try:
+            return await self.cb_orders.call(_set)
+        except Exception as e:
+            logger.error(f"Exceção ao configurar alavancagem {symbol}: {e}")
+            return False
+
     # ── Ordens (requer autenticação) ─────────────────────────────────────────
+
+    async def _execute_order(self, symbol: str, side: str, qty: float, order_type: str, price: Optional[float], stop_loss: Optional[float], take_profit: Optional[float]) -> Optional[dict]:
+        from pybit.unified_trading import HTTP
+        session = HTTP(
+            api_key=self.api_key,
+            api_secret=self.api_secret,
+            testnet=(self.base_url == "https://api-testnet.bybit.com")
+        )
+        params = {
+            "category": "linear",
+            "symbol": symbol,
+            "side": side,
+            "orderType": order_type,
+            "qty": str(qty),
+        }
+        if price and order_type == "Limit":
+            params["price"] = str(price)
+        if stop_loss:
+            params["stopLoss"] = str(stop_loss)
+        if take_profit:
+            params["takeProfit"] = str(take_profit)
+
+        result = session.place_order(**params)
+        if result["retCode"] == 0:
+            return result["result"]
+        else:
+            raise Exception(f"Erro Bybit Ordem: {result['retMsg']}")
 
     async def place_order(
         self,
@@ -159,42 +312,12 @@ class BybitClient:
         stop_loss: Optional[float] = None,
         take_profit: Optional[float] = None,
     ) -> Optional[dict]:
-        """
-        Envia uma ordem para a Bybit.
-
-        Requer api_key e api_secret configurados.
-        """
         if not self.api_key or not self.api_secret:
             logger.error("API key não configurada para envio de ordens")
             return None
 
         try:
-            from pybit.unified_trading import HTTP
-            session = HTTP(
-                api_key=self.api_key,
-                api_secret=self.api_secret,
-            )
-            params = {
-                "category": "linear",
-                "symbol": symbol,
-                "side": side,
-                "orderType": order_type,
-                "qty": str(qty),
-            }
-            if price and order_type == "Limit":
-                params["price"] = str(price)
-            if stop_loss:
-                params["stopLoss"] = str(stop_loss)
-            if take_profit:
-                params["takeProfit"] = str(take_profit)
-
-            result = session.place_order(**params)
-            if result["retCode"] == 0:
-                return result["result"]
-            else:
-                logger.error(f"Erro ao enviar ordem: {result['retMsg']}")
-                return None
-
+            return await self.cb_orders.call(self._execute_order, symbol, side, qty, order_type, price, stop_loss, take_profit)
         except Exception as e:
             logger.error(f"Exceção ao enviar ordem: {e}")
             return None

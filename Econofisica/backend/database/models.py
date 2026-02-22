@@ -45,6 +45,10 @@ class RobotModel(Base):
     bybit_api_key = Column(String, nullable=True)
     bybit_api_secret = Column(String, nullable=True)
 
+    # Ensemble / Consenso (Voter Mode)
+    ensemble_mode = Column(Boolean, default=False)    # Se True, usa votação entre múltiplos genomas
+    ensemble_genomes = Column(JSON, nullable=True)    # Lista de genoma_dicts para votação
+
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -83,20 +87,6 @@ class RobotLogModel(Base):
     message = Column(Text, nullable=False)
 
     robot = relationship("RobotModel", back_populates="logs")
-
-
-class MarketDataCacheModel(Base):
-    __tablename__ = "market_data_cache"
-
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    symbol = Column(String, nullable=False)
-    timeframe = Column(String, nullable=False)
-    timestamp = Column(Integer, nullable=False)       # Unix timestamp ms
-    open = Column(Float, nullable=False)
-    high = Column(Float, nullable=False)
-    low = Column(Float, nullable=False)
-    close = Column(Float, nullable=False)
-    volume = Column(Float, nullable=False)
 
 
 class KlinesBase5mModel(Base):
@@ -191,4 +181,27 @@ class PortfolioResultModel(Base):
     max_drawdown = Column(Float, nullable=True)
     diversification_ratio = Column(Float, nullable=True)
     correlation_matrix = Column(JSON, nullable=True)  # {sym: {sym: corr}}
+    created_at = Column(DateTime, default=utcnow)
+
+
+class SavedPortfolioModel(Base):
+    """Portfólios customizados criados pelo usuário a partir de genomas existentes."""
+    __tablename__ = "saved_portfolios"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    name = Column(String, nullable=False, unique=True)
+    genome_ids = Column(JSON, nullable=False)        # Lista de IDs de genomas que compõem este portfólio
+    weights = Column(JSON, nullable=True)           # Pesos otimizados {genome_id: 0.25}
+    method = Column(String, default="custom")       # equal, risk_parity, etc.
+    created_at = Column(DateTime, default=utcnow)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class PinnedSymbolModel(Base):
+    """Símbolos favoritados pelo gestor (Asset Manager - Tier 4)."""
+    __tablename__ = "pinned_symbols"
+
+    symbol = Column(String, primary_key=True)        # ex: XAUUSDT, BTCUSDT
+    category = Column(String, default="crypto")      # crypto | commodity | forex
+    is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=utcnow)

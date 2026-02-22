@@ -167,6 +167,29 @@ const useStore = create((set, get) => ({
     localStorage.removeItem('portfolio_task_id');
   },
 
+  // ── Downloads Ativos (Asset Manager / Data Central) ─────────────────────
+  // Formato: { [symbol]: { status: 'downloading' | 'done' | 'error', progress?: number } }
+  activeDownloads: {},
+
+  setDownloadStatus: (symbol, statusObj) =>
+    set((state) => ({
+      activeDownloads: { ...state.activeDownloads, [symbol]: statusObj },
+    })),
+
+  clearDownload: (symbol) =>
+    set((state) => {
+      const next = { ...state.activeDownloads };
+      delete next[symbol];
+      return { activeDownloads: next };
+    }),
+
+  // ── Portfólio & Backtest (Indicadores de Atividade) ───────────────────
+  isBacktesting: false,
+  setBacktesting: (val) => set({ isBacktesting: val }),
+  
+  isArchitecting: false,
+  setArchitecting: (val) => set({ isArchitecting: val }),
+
   // ── UI ───────────────────────────────────────────────────────────────────
   sidebarOpen: true,
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),

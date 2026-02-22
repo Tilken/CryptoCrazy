@@ -1,0 +1,42 @@
+name: Tests
+
+on:
+  push:
+    paths:
+      - 'Econofisica/**'
+  pull_request:
+    paths:
+      - 'Econofisica/**'
+
+defaults:
+  run:
+    working-directory: Econofisica
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+
+      - name: Lint with ruff
+        run: ruff check backend/
+
+      - name: Run tests
+        run: pytest backend/tests/ -v --cov=backend --cov-report=term-missing
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: Econofisica/htmlcov/

@@ -50,16 +50,14 @@ function MetricCard({ label, value, sub, color }) {
 }
 
 export default function Dashboard() {
-  const [robots, setRobots] = useState([]);
+  const robots = useStore((s) => s.robots);
+  const setStoreRobots = useStore((s) => s.setRobots);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
-  const setStoreRobots = useStore((s) => s.setRobots);
-  const storeRobots = useStore((s) => s.robots);
 
   const load = useCallback(async () => {
     try {
       const data = await getRobots();
-      setRobots(data);
       setStoreRobots(data);
     } catch (e) {
       console.error(e);
@@ -74,21 +72,18 @@ export default function Dashboard() {
     return () => clearInterval(interval);
   }, [load]);
 
-  // Usa dados do store (com updates em tempo real) quando disponíveis
-  const displayRobots = storeRobots.length > 0 ? storeRobots : robots;
-
-  const activeRobots = displayRobots.filter((r) => r.status === 'active');
-  const totalPnL = displayRobots.reduce((acc, r) => {
+  const activeRobots = robots.filter((r) => r.status === 'active');
+  const totalPnL = robots.reduce((acc, r) => {
     const stats = r.realtime_stats;
     return acc + (stats?.total_pnl ?? (r.capital_current - r.capital_initial));
   }, 0);
-  const totalCapital = displayRobots.reduce((acc, r) => {
+  const totalCapital = robots.reduce((acc, r) => {
     const stats = r.realtime_stats;
     return acc + (stats?.capital_current ?? r.capital_current);
   }, 0);
-  const openTrades = displayRobots.filter((r) => r.realtime_stats?.has_open_position).length;
+  const openTrades = robots.filter((r) => r.realtime_stats?.has_open_position).length;
 
-  if (loading && !displayRobots.length) {
+  if (loading && !robots.length) {
     return <div style={{ color: '#718096', textAlign: 'center', marginTop: 60 }}>Carregando...</div>;
   }
 
@@ -102,14 +97,14 @@ export default function Dashboard() {
           value={`${totalPnL >= 0 ? '+' : ''}$${totalPnL.toFixed(2)}`}
           color={totalPnL >= 0 ? '#48bb78' : '#f56565'}
         />
-        <MetricCard label="Robôs Ativos" value={activeRobots.length} sub={`de ${displayRobots.length} total`} />
+        <MetricCard label="Robôs Ativos" value={activeRobots.length} sub={`de ${robots.length} total`} />
         <MetricCard label="Posições Abertas" value={openTrades} sub="em tempo real" />
       </div>
 
       {/* Tabela de robôs */}
       <div style={S.section}>
         <div style={S.sectionTitle}>Robôs</div>
-        {displayRobots.length === 0 ? (
+        {robots.length === 0 ? (
           <div style={S.empty}>
             Nenhum robô criado ainda.{' '}
             <span style={S.link} onClick={() => navigate('/robots')}>Criar primeiro robô</span>
@@ -125,7 +120,7 @@ export default function Dashboard() {
                 </tr>
               </thead>
               <tbody>
-                {displayRobots.map((robot) => {
+                {robots.map((robot) => {
                   const stats = robot.realtime_stats;
                   const pnl = stats?.total_pnl ?? (robot.capital_current - robot.capital_initial);
                   const capital = stats?.capital_current ?? robot.capital_current;

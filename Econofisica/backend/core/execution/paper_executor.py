@@ -92,9 +92,18 @@ class PaperExecutor:
     def is_flat(self) -> bool:
         return self.position is None
 
+    def get_equity(self, current_price: float) -> float:
+        """Calcula o patrimônio líquido total (Livre + Valor de Posição Aberta)."""
+        if self.is_flat:
+            return self.capital
+        
+        # O capital já foi debitado do usdt_amount na abertura.
+        # Equity = Capital Livre + (Quantidade * Preço Atual)
+        return self.capital + (self.position.quantity * current_price)
+
     @property
     def equity(self) -> float:
-        """Capital atual incluindo posição aberta (mark-to-market)."""
+        """Capital livre disponível para novas ordens."""
         return self.capital
 
     def open_position(
@@ -233,6 +242,37 @@ class PaperExecutor:
             return self.close_position(current_price, reason=trigger, override_price=exit_price)
         return None
 
+    @property
+    def max_drawdown(self) -> float:
+        """Calcula drawdown máximo atual em %."""
+        if not self.closed_trades:
+            return 0.0
+        equity_curve = [self.initial_capital]
+        running = self.initial_capital
+        for t in self.closed_trades:
+            running += t["pnl"]
+            equity_curve.append(running)
+        
+        peak = equity_curve[0]
+        mdd = 0.0
+        for val in equity_curve:
+            peak = max(peak, val)
+            dd = (peak - val) / peak * 100 if peak > 0 else 0
+            mdd = max(mdd, dd)
+        return round(mdd, 2)
+
+    @property
+    def sharpe_ratio(self) -> float:
+        """Calcula Sharpe Ratio simplificado (anualizado)."""
+        import numpy as np
+        if len(self.closed_trades) < 2:
+            return 0.0
+        rets = np.array([t["pnl_pct"] / 100 for t in self.closed_trades])
+        std = np.std(rets)
+        if std < 1e-9:
+            return 0.0
+        return round(float((np.mean(rets) / std) * np.sqrt(252)), 3)
+
     def get_stats(self) -> dict:
         """Retorna métricas consolidadas do paper executor."""
         total_trades = len(self.closed_trades)
@@ -241,21 +281,6 @@ class PaperExecutor:
 
         total_pnl = sum(t["pnl"] for t in self.closed_trades)
         win_rate = (len(won) / total_trades * 100) if total_trades > 0 else 0.0
-
-        # Drawdown máximo
-        equity_curve = [self.initial_capital]
-        running = self.initial_capital
-        for t in self.closed_trades:
-            running += t["pnl"]
-            equity_curve.append(running)
-
-        peak = equity_curve[0]
-        max_dd = 0.0
-        for val in equity_curve:
-            if val > peak:
-                peak = val
-            dd = (peak - val) / peak * 100 if peak > 0 else 0
-            max_dd = max(max_dd, dd)
 
         return {
             "capital_initial": self.initial_capital,
@@ -266,7 +291,8 @@ class PaperExecutor:
             "win_trades": len(won),
             "loss_trades": len(lost),
             "win_rate": round(win_rate, 2),
-            "max_drawdown_pct": round(max_dd, 2),
+            "max_drawdown_pct": self.max_drawdown,
+            "sharpe_ratio": self.sharpe_ratio,
             "daily_pnl": round(self.daily_pnl, 2),
             "has_open_position": not self.is_flat,
             "open_position": {

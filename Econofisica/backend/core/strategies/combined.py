@@ -40,45 +40,44 @@ class CombinedStrategy(BaseStrategy):
         self._regime = RegimeFilterStrategy(self.params)
         self._kalman = KalmanFairStrategy(self.params)
 
-    def compute(self, df: pd.DataFrame) -> Signal:
-        # 1. Classifica o regime
+    def compute(self, df: pd.DataFrame, macro_df: Optional[pd.DataFrame] = None) -> Signal:
+        # 1. Classifica o regime no timeframe operacional
         regime_signal = self._regime.compute(df)
         regime = regime_signal.indicators.get("regime", "random")
 
+        final_signal = Signal(action="hold", reason="[Combined] Sem sinal")
+
         if regime == "random":
-            return Signal(
+            final_signal = Signal(
                 action="hold",
                 confidence=0.0,
                 reason=f"[Combined] Regime aleatório — sem operação",
                 indicators=regime_signal.indicators,
             )
-
-        if regime == "trending":
+        elif regime == "trending":
             # Em tendência: usa sinal de MA do regime filter
-            signal = regime_signal
-            signal.reason = f"[Combined] {signal.reason}"
-            return signal
-
-        if regime == "mean_reverting":
+            regime_signal.reason = f"[Combined] {regime_signal.reason}"
+            final_signal = regime_signal
+        elif regime == "mean_reverting":
             # Em reversão: usa Kalman Fair Price para precisão
             kalman_signal = self._kalman.compute(df)
-
             merged_indicators = {**regime_signal.indicators, **kalman_signal.indicators}
 
             if kalman_signal.action == "hold":
-                return Signal(
+                final_signal = Signal(
                     action="hold",
                     reason=f"[Combined] Regime reversivo mas Kalman sem sinal: {kalman_signal.reason}",
                     indicators=merged_indicators,
                 )
+            else:
+                # Ambos concordam — sinal mais forte
+                confidence = (regime_signal.confidence + kalman_signal.confidence) / 2.0
+                final_signal = Signal(
+                    action=kalman_signal.action,
+                    confidence=confidence,
+                    reason=f"[Combined] Regime reversivo + Kalman: {kalman_signal.reason}",
+                    indicators=merged_indicators,
+                )
 
-            # Ambos concordam — sinal mais forte
-            confidence = (regime_signal.confidence + kalman_signal.confidence) / 2.0
-            return Signal(
-                action=kalman_signal.action,
-                confidence=confidence,
-                reason=f"[Combined] Regime reversivo + Kalman: {kalman_signal.reason}",
-                indicators=merged_indicators,
-            )
-
-        return Signal(action="hold", reason="[Combined] Sem sinal")
+        # 2. Aplica filtro Multi-Timeframe (se macro_df disponível)
+        return self.apply_mtf_filter(final_signal, macro_df)

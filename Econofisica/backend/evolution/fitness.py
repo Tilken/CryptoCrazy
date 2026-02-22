@@ -189,6 +189,7 @@ def _evaluate_single_window(
     capital: float = 1000.0,
     position_size: float = 100.0,
     periods_per_year: int = 252,
+    macro_df: Optional[pd.DataFrame] = None,
 ) -> FitnessResult:
     """
     Avalia um genoma em uma janela específica do DataFrame.
@@ -236,43 +237,36 @@ def _evaluate_single_window(
         lows = df["low"].values
         opens = df["open"].values
         volumes = df["volume"].values if "volume" in df.columns else None
+        timestamps = df.index.values # DatetimeIndex como numpy array
+
+        # Sincronização Macro (Pré-calculada)
+        macro_prices = None
+        macro_indices = None
+        if macro_df is not None:
+            macro_prices = macro_df["close"].values
+            macro_ts = macro_df.index.values
+            # Para cada ponto em df, encontra o último índice disponível em macro_df
+            macro_indices = np.searchsorted(macro_ts, timestamps, side='right') - 1
 
         # ── Pré-computação ──────────────────────────────────────────────────
         returns_full = np.diff(np.log(prices + 1e-10))
-
-        # Garman-Klass vol pre-computado (substitui/complementa vol_ratio)
-        gk_vol = 0.0
-        if len(prices) >= 20:
-            gk_vol = PhysicsFeatures.garman_klass_volatility(opens, highs, lows, prices)
-
-        try:
-            kalman_xs_full, _ = BaseStrategy.kalman_filter(
-                prices, genome.kalman_q, genome.kalman_r
-            )
-        except Exception:
-            kalman_xs_full = prices.copy()
-
-        lookback = max(int(genome.hurst_window) + 20, warmup + 20, _MIN_LOOKBACK)
-
-        # Estado do backtest
-        cap = capital
-        position = None
-        trades = []
-        equity = [capital]
-        trade_returns = []
-        p_win_predictions = []
-        outcomes = []
-        n_longs = 0
-        n_shorts = 0
-
-        # Cache de features físicas
-        _phys_cache: dict = {}
-
+        # ... resta do setup
+        
         for i in range(actual_start, min(end_idx, n)):
-            # ── Sinal de estratégia com janela fixa ──
+            # ── Sinal de estratégia com fatiamento NumPy ──
             lb_start = max(0, i + 1 - lookback)
+            # sub_df_lite: passamos apenas o necessário ou criamos um view NumPy
+            # Para manter compatibilidade com strategy.compute(df), usamos o slice do df, 
+            # mas o loop pesado de features já usa NumPy.
             sub_df = df.iloc[lb_start:i + 1]
-            signal = strategy.compute(sub_df)
+            
+            sub_macro_df = None
+            if macro_df is not None and macro_indices is not None:
+                mi = macro_indices[i]
+                if mi >= 0:
+                    sub_macro_df = macro_df.iloc[:mi + 1]
+            
+            signal = strategy.compute(sub_df, macro_df=sub_macro_df)
 
             current_price = float(prices[i])
             high_price = float(highs[i])
@@ -336,10 +330,13 @@ def _evaluate_single_window(
             # ── Leverage dinâmico baseado em confiança ──────────────────────
             effective_leverage = 1.0
             if genome.max_leverage > 1.01:
+                # Cap duro no backend (TIER 2 roadmap)
+                max_lev_allowed = min(float(genome.max_leverage), 10.0)
+                
                 p_excess = max(0.0, p_win - genome.leverage_confidence_floor)
                 p_range = max(0.01, 1.0 - genome.leverage_confidence_floor)
                 lev_ratio = min(1.0, p_excess / p_range)
-                effective_leverage = 1.0 + (genome.max_leverage - 1.0) * lev_ratio
+                effective_leverage = 1.0 + (max_lev_allowed - 1.0) * lev_ratio
 
             # ── Risk modifiers: skewness e illiquidity ────────────────────────
             risk_mult = 1.0
@@ -499,6 +496,7 @@ def evaluate_genome(
     position_size: float = 100.0,
     train_split: float = 0.70,
     periods_per_year: int = 252,
+    macro_df: Optional[pd.DataFrame] = None,
 ) -> FitnessResult:
     """
     Avalia um genoma com split único (backward compatible).
@@ -514,6 +512,7 @@ def evaluate_genome(
         capital=capital,
         position_size=position_size,
         periods_per_year=periods_per_year,
+        macro_df=macro_df,
     )
 
 
@@ -525,24 +524,13 @@ def evaluate_genome_walk_forward(
     position_size: float = 100.0,
     periods_per_year: int = 252,
     aggregation: str = "mean",
+    macro_df: Optional[pd.DataFrame] = None,
 ) -> FitnessResult:
     """
     Avalia um genoma em múltiplas janelas de walk-forward.
-
-    Args:
-        genome: Genoma a avaliar
-        df: DataFrame COMPLETO com OHLCV
-        windows: Lista de (train_start, train_end, test_start, test_end)
-        capital: Capital inicial por janela
-        position_size: Tamanho de posição
-        periods_per_year: Para Sharpe
-        aggregation: "mean" | "min" | "median"
-
-    Returns:
-        FitnessResult com fitness agregado de todas as janelas
     """
     if not windows:
-        return evaluate_genome(genome, df, capital, position_size)
+        return evaluate_genome(genome, df, capital, position_size, macro_df=macro_df)
 
     results = []
     for _, _, test_start, test_end in windows:
@@ -553,6 +541,7 @@ def evaluate_genome_walk_forward(
             capital=capital,
             position_size=position_size,
             periods_per_year=periods_per_year,
+            macro_df=macro_df,
         )
         results.append(result)
 

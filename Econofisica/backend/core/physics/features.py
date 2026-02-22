@@ -4,6 +4,11 @@ Features físicas avançadas para análise de mercado.
 Complementa as features básicas do BaseStrategy (Hurst R/S, Kalman, Entropia).
 Adiciona: DFA, Lévy Tail Index, Volatility Regime, Multi-Scale Hurst,
           Tsallis Entropy, Lyapunov Exponent, PSD Beta (ruído colorido).
+          
+Microestrutura (Tier 0):
+  - Order Book Imbalance (OBI)
+  - Trade Flow Imbalance (TFI)
+  - VPIN Proxy (Volume-Synchronized Probability of Informed Trading)
 
 Inspirações além da econofísica tradicional:
   - Tsallis (1988): entropia não-extensiva de sistemas estelares/turbulentos
@@ -12,7 +17,7 @@ Inspirações além da econofísica tradicional:
 """
 import numpy as np
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, List, Dict, Any
 
 
 @dataclass
@@ -387,6 +392,7 @@ class PhysicsFeatures:
         distances = np.sqrt(np.sum(diff ** 2, axis=2))          # (n, n)
 
         # Exclui vizinhos temporais (±5 passos) para evitar correlação trivial
+        n_pts = len(emb)
         for idx in range(n_pts):
             lo = max(0, idx - 5)
             hi = min(n_pts, idx + 6)
@@ -398,21 +404,28 @@ class PhysicsFeatures:
         min_dist = distances[np.arange(n_pts), min_idx]
 
         # Estima divergência ao longo do tempo (Rosenstein)
+        # Otimizado: evita loops aninhados profundos
         n_future = min(8, n_pts // 5)
         log_divs = []
 
         for steps in range(1, n_future + 1):
-            divs = []
-            for i in range(n_pts - steps):
-                j = int(min_idx[i])
-                if j + steps < n_pts and min_dist[i] > 1e-12:
-                    d_t = distances[i + steps, j + steps] if (i + steps < n_pts and j + steps < n_pts) else np.inf
-                    # Usa distância recalculada do par original
-                    d_t = np.sqrt(np.sum((emb[i + steps] - emb[j + steps]) ** 2))
-                    if d_t > 1e-12:
-                        divs.append(np.log(d_t / min_dist[i]))
-            if divs:
-                log_divs.append(float(np.mean(divs)))
+            # Vetoriza o cálculo do deslocamento temporal
+            i_idx = np.arange(n_pts - steps)
+            j_idx = min_idx[i_idx]
+            
+            # Filtra apenas índices válidos dentro do array deslocado
+            mask = (j_idx + steps) < n_pts
+            i_valid = i_idx[mask]
+            j_valid = j_idx[mask]
+            
+            if len(i_valid) > 0:
+                # Distância dos vizinhos após 'steps' passos
+                d_t = np.sqrt(np.sum((emb[i_valid + steps] - emb[j_valid + steps])**2, axis=1))
+                # Evita log de zero
+                valid_dist_mask = (min_dist[i_valid] > 1e-12) & (d_t > 1e-12)
+                if np.any(valid_dist_mask):
+                    divs = np.log(d_t[valid_dist_mask] / min_dist[i_valid][valid_dist_mask])
+                    log_divs.append(float(np.mean(divs)))
 
         if len(log_divs) < 3:
             return 0.0
@@ -636,6 +649,78 @@ class PhysicsFeatures:
         # Normaliza para [0, 1] usando tanh (valores tipicos sao muito pequenos)
         illiq_norm = float(np.tanh(illiq_raw * 1e6))  # Escala para crypto (volumes altos)
         return float(np.clip(illiq_norm, 0.0, 1.0))
+
+    # ─── Microestrutura (Tier 0) ─────────────────────────────────────────────
+
+    @staticmethod
+    def order_book_imbalance(bids: List[List[float]], asks: List[List[float]], depth: int = 10) -> float:
+        """
+        Order Book Imbalance (OBI).
+        
+        Mede a pressão de compra vs venda no book.
+        OBI = (BidVol - AskVol) / (BidVol + AskVol)
+        
+        Args:
+            bids: Lista de [preço, tamanho] do lado da compra
+            asks: Lista de [preço, tamanho] do lado da venda
+            depth: Profundidade a considerar (ex: top 10 níveis)
+            
+        Returns:
+            obi: [-1, 1] (Negativo = pressão de venda, Positivo = pressão de compra)
+        """
+        if not bids or not asks:
+            return 0.0
+            
+        bid_vol = sum(float(b[1]) for b in bids[:depth])
+        ask_vol = sum(float(a[1]) for a in asks[:depth])
+        
+        total_vol = bid_vol + ask_vol
+        if total_vol < 1e-10:
+            return 0.0
+            
+        return float((bid_vol - ask_vol) / total_vol)
+
+    @staticmethod
+    def trade_flow_imbalance(trades: List[Dict[str, Any]]) -> float:
+        """
+        Trade Flow Imbalance (TFI).
+        
+        Baseado em trades recentes (agressão).
+        TFI = (BuyVol - SellVol) / TotalVol
+        
+        Args:
+            trades: Lista de dicts com chave 'side' ('Buy'/'Sell') e 'size'
+            
+        Returns:
+            tfi: [-1, 1]
+        """
+        if not trades:
+            return 0.0
+            
+        buy_vol = sum(float(t['size']) for t in trades if t['side'] == 'Buy')
+        sell_vol = sum(float(t['size']) for t in trades if t['side'] == 'Sell')
+        
+        total = buy_vol + sell_vol
+        if total < 1e-10:
+            return 0.0
+            
+        return float((buy_vol - sell_vol) / total)
+
+    @staticmethod
+    def vpin_proxy(trades: List[Dict[str, Any]], bucket_vol: float = 1000.0) -> float:
+        """
+        VPIN Proxy (Volume-Synchronized Probability of Informed Trading).
+        
+        Mede o desequilíbrio de fluxo em 'buckets' de volume.
+        Simplificado: |BuyVol - SellVol| / TotalVol (sem bucketing complexo por enquanto).
+        
+        Alta VPIN sugere toxicidade no fluxo (traders informados agindo).
+        
+        Returns:
+            vpin: [0, 1]
+        """
+        tfi = PhysicsFeatures.trade_flow_imbalance(trades)
+        return abs(tfi)
 
     @classmethod
     def compute_all(cls, prices: np.ndarray) -> PhysicsResult:

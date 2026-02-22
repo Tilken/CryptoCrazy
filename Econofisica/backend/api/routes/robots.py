@@ -13,6 +13,7 @@ from sqlalchemy import select, delete
 from backend.database.db import get_db
 from backend.database.models import RobotModel, TradeModel, RobotLogModel, TradeScoreHistory
 from backend.core import robot_runner
+from backend.config.settings import encrypt_api_key, decrypt_api_key
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/robots", tags=["robots"])
@@ -38,6 +39,10 @@ class RobotCreate(BaseModel):
     capital_initial: float = Field(1000.0, gt=0)
     bybit_api_key: Optional[str] = None
     bybit_api_secret: Optional[str] = None
+    
+    # Ensemble
+    ensemble_mode: bool = False
+    ensemble_genomes: Optional[List[dict]] = None
 
 
 class RobotUpdate(BaseModel):
@@ -51,6 +56,8 @@ class RobotUpdate(BaseModel):
     max_drawdown_pct: Optional[float] = None
     bybit_api_key: Optional[str] = None
     bybit_api_secret: Optional[str] = None
+    ensemble_mode: Optional[bool] = None
+    ensemble_genomes: Optional[List[dict]] = None
 
 
 class RobotResponse(BaseModel):
@@ -70,6 +77,8 @@ class RobotResponse(BaseModel):
     status: str
     capital_initial: float
     capital_current: float
+    ensemble_mode: bool
+    ensemble_genomes: Optional[List[dict]] = None
     created_at: datetime
 
     # Dados em tempo real (injetados se robô estiver ativo)
@@ -179,7 +188,8 @@ async def list_robots(db: AsyncSession = Depends(get_db)):
 
 @router.post("/", response_model=RobotResponse, status_code=status.HTTP_201_CREATED)
 async def create_robot(payload: RobotCreate, db: AsyncSession = Depends(get_db)):
-    """Cria um novo robô."""
+    """Cria um novo robô (Single ou Ensemble)."""
+    from backend.config.settings import encrypt_api_key
     robot = RobotModel(
         name=payload.name,
         symbol=payload.symbol.upper(),
@@ -195,8 +205,10 @@ async def create_robot(payload: RobotCreate, db: AsyncSession = Depends(get_db))
         mode=payload.mode,
         capital_initial=payload.capital_initial,
         capital_current=payload.capital_initial,
-        bybit_api_key=payload.bybit_api_key,
-        bybit_api_secret=payload.bybit_api_secret,
+        bybit_api_key=encrypt_api_key(payload.bybit_api_key) if payload.bybit_api_key else None,
+        bybit_api_secret=encrypt_api_key(payload.bybit_api_secret) if payload.bybit_api_secret else None,
+        ensemble_mode=payload.ensemble_mode,
+        ensemble_genomes=payload.ensemble_genomes,
         status="stopped",
     )
     db.add(robot)
@@ -231,6 +243,8 @@ async def update_robot(robot_id: str, payload: RobotUpdate, db: AsyncSession = D
         raise HTTPException(status_code=400, detail="Pare o robô antes de editar")
 
     for field, value in payload.model_dump(exclude_none=True).items():
+        if field in ("bybit_api_key", "bybit_api_secret") and value:
+            value = encrypt_api_key(value)
         setattr(robot, field, value)
     robot.updated_at = datetime.now(timezone.utc)
     await db.commit()
@@ -283,8 +297,10 @@ async def start_robot(robot_id: str, db: AsyncSession = Depends(get_db)):
         "mode": robot.mode,
         "capital_initial": robot.capital_initial,
         "capital_current": robot.capital_current,
-        "bybit_api_key": robot.bybit_api_key,
-        "bybit_api_secret": robot.bybit_api_secret,
+        "bybit_api_key": decrypt_api_key(robot.bybit_api_key) if robot.bybit_api_key else None,
+        "bybit_api_secret": decrypt_api_key(robot.bybit_api_secret) if robot.bybit_api_secret else None,
+        "ensemble_mode": robot.ensemble_mode or False,
+        "ensemble_genomes": robot.ensemble_genomes or [],
     }
 
     started = robot_runner.start_robot(config, _db_save_trade)

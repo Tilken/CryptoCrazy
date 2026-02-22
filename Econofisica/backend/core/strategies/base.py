@@ -47,18 +47,55 @@ class BaseStrategy(ABC):
         self.params = {**self.DEFAULT_PARAMS, **(params or {})}
 
     @abstractmethod
-    def compute(self, df: pd.DataFrame) -> Signal:
+    def compute(self, df: pd.DataFrame, macro_df: Optional[pd.DataFrame] = None) -> Signal:
         """
         Calcula o sinal de trading baseado nos dados OHLCV.
 
         Args:
-            df: DataFrame com colunas [open, high, low, close, volume, timestamp]
-                ordenado do mais antigo ao mais recente.
+            df: DataFrame operacional (ex: 15m)
+            macro_df: DataFrame de tendência (ex: 4h) para filtro MTF.
 
         Returns:
             Signal com action ("buy", "sell", "hold"), confidence e reason.
         """
         ...
+
+    def apply_mtf_filter(self, signal: Signal, macro_df: pd.DataFrame) -> Signal:
+        """
+        Aplica filtro Multi-Timeframe (MTF). 
+        Só permite BUY se macro estiver em tendência de alta (Hurst > threshold).
+        """
+        if macro_df is None or macro_df.empty or not self.params.get("use_mtf"):
+            return signal
+
+        if signal.action == "hold":
+            return signal
+
+        # Calcula Hurst no macro
+        h_win = self.params.get("hurst_window", 100)
+        closes_macro = macro_df["close"].values
+        h_macro = self.hurst_exponent(closes_macro[-min(len(closes_macro), h_win):])
+        
+        h_min = self.params.get("mtf_hurst_min", 0.60)
+        
+        # Filtro de Tendência Macro: 
+        # Se macro está aleatório (H perto de 0.5), bloqueia entradas de tendência.
+        if h_macro < h_min:
+            return Signal(action="hold", reason=f"Filtro MTF: Macro H={h_macro:.2f} < {h_min} (Sem tendência clara)", confidence=0.0)
+
+        # Filtro de Direção (Opcional: Kalman Macro)
+        if self.params.get("mtf_kalman_confirm"):
+            q, r = self.params.get("process_noise", 0.001), self.params.get("measurement_noise", 0.1)
+            xs, _ = self.kalman_filter(closes_macro, q, r)
+            fair_macro = xs[-1]
+            curr_price = macro_df["close"].iloc[-1]
+            
+            if signal.action == "buy" and curr_price < fair_macro:
+                return Signal(action="hold", reason="Filtro MTF: Preço abaixo do justo no Macro", confidence=0.0)
+            if signal.action == "sell" and curr_price > fair_macro:
+                return Signal(action="hold", reason="Filtro MTF: Preço acima do justo no Macro", confidence=0.0)
+
+        return signal
 
     def validate_df(self, df: pd.DataFrame, min_rows: int = 50) -> bool:
         """Valida se o DataFrame tem dados suficientes."""

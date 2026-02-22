@@ -3,7 +3,47 @@ import axios from 'axios';
 // Em dev o Vite faz proxy de /api e /ws para o backend (vite.config.js). Usar /api evita 404 e CORS.
 const BASE = import.meta.env.VITE_API_URL || '/api';
 
-const api = axios.create({ baseURL: BASE, timeout: 30000 });
+const api = axios.create({ baseURL: BASE, timeout: 300000 });
+
+// ── Interceptor para Autenticação ──────────────────────────────────────────
+
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('econofisica_token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+}, (error) => {
+  return Promise.reject(error);
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('econofisica_token');
+      // Força reload para o App.js detectar ausência de token e renderizar Login
+      window.location.reload();
+    }
+    return Promise.reject(error);
+  }
+);
+
+// ── Auth ───────────────────────────────────────────────────────────────────
+
+export const login = (secret) => 
+  api.post('/auth/token', { secret }).then(r => {
+    if (r.data.access_token) {
+      localStorage.setItem('econofisica_token', r.data.access_token);
+    }
+    return r.data;
+  });
+
+export const logout = () => {
+  localStorage.removeItem('econofisica_token');
+};
+
+export const verifyToken = () => api.get('/auth/verify').then(r => r.data);
 
 // ── Robôs ──────────────────────────────────────────────────────────────────
 
@@ -25,6 +65,10 @@ export const getRobotLogs = (id, limit = 50) =>
 // ── Dados de Mercado ───────────────────────────────────────────────────────
 
 export const getSymbols = () => api.get('/data/symbols').then(r => r.data.symbols);
+export const getAllBybitSymbols = () => api.get('/data/bybit-all-symbols').then(r => r.data.symbols);
+export const pinSymbol = (symbol, category = 'crypto') => api.post(`/data/pin-symbol`, null, { params: { symbol, category } }).then(r => r.data);
+export const unpinSymbol = (symbol) => api.delete(`/data/pin-symbol/${symbol}`).then(r => r.data);
+
 export const getKlines = (symbol, interval, limit = 200) =>
   api.get('/data/klines', { params: { symbol, interval, limit } }).then(r => r.data);
 /** Klines da central (base 5m). Use como fallback quando Bybit direto falhar. */
@@ -40,6 +84,7 @@ export const dataCentralAPI = {
   downloadBase: (symbol, days) =>
     api.post('/data/download-base', { symbol: symbol || 'BTCUSDT', days: days ?? 730 }, { timeout: DOWNLOAD_BASE_TIMEOUT_MS }).then(r => r.data),
   status: (symbol) => api.get('/data/central-status', { params: { symbol: symbol || 'BTCUSDT' } }).then(r => r.data),
+  clearCache: (symbol) => api.delete(`/data/clear-cache/${symbol}`).then(r => r.data),
 };
 
 // ── Backtest ───────────────────────────────────────────────────────────────
@@ -54,6 +99,7 @@ export const evolutionAPI = {
   getStatus: (taskId) => api.get(`/evolution/${taskId}/status`).then(r => r.data),
   getResults: (taskId, topN = 10) => api.get(`/evolution/${taskId}/results`, { params: { top_n: topN } }).then(r => r.data),
   deploy: (taskId, genomeId, body) => api.post(`/evolution/${taskId}/deploy/${genomeId}`, body).then(r => r.data),
+  deployEnsemble: (taskId, body, topN = 5) => api.post(`/evolution/${taskId}/deploy-ensemble`, body, { params: { top_n: topN } }).then(r => r.data),
   cancel: (taskId) => api.post(`/evolution/${taskId}/cancel`).then(r => r.data),
   getHistory: () => api.get('/evolution/history').then(r => r.data),
   getActive: () => api.get('/evolution/active').then(r => r.data),
@@ -62,6 +108,18 @@ export const evolutionAPI = {
   getPortfolioStatus: (taskId) => api.get(`/evolution/portfolio/${taskId}/status`).then(r => r.data),
   getPortfolioResults: (taskId) => api.get(`/evolution/portfolio/${taskId}/results`).then(r => r.data),
   cancelPortfolio: (taskId) => api.post(`/evolution/portfolio/${taskId}/cancel`).then(r => r.data),
+};
+
+// ── Portfolio Custom ──────────────────────────────────────────────────────
+
+export const portfolioAPI = {
+  listAvailableGenomes: () => api.get('/portfolios/available-genomes').then(r => r.data),
+  compareMethods: (symbol, nAgents = 5) => api.get('/portfolios/compare-methods', { params: { symbol, n_agents: nAgents } }).then(r => r.data),
+  autoArchitect: (data) => api.post('/portfolios/auto-architect', data).then(r => r.data),
+  list: () => api.get('/portfolios/').then(r => r.data),
+  delete: (id) => api.delete(`/portfolios/${id}`).then(r => r.data),
+  deleteGenome: (id) => api.delete(`/portfolios/genome/${id}`).then(r => r.data),
+  clearAllGenomes: () => api.delete('/portfolios/clear-all').then(r => r.data),
 };
 
 // ── WebSocket ──────────────────────────────────────────────────────────────

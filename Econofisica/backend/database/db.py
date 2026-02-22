@@ -1,13 +1,20 @@
 """
 Configuração do banco de dados SQLite com SQLAlchemy async.
+
+Usa settings.database_url do .env quando disponível.
 """
 import os
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DB_PATH = os.path.join(BASE_DIR, "econofisica.db")
-DATABASE_URL = f"sqlite+aiosqlite:///{DB_PATH}"
+try:
+    from backend.config.settings import settings
+    DATABASE_URL = settings.database_url
+except Exception:
+    # Fallback para quando settings não está disponível (ex: testes)
+    BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    DB_PATH = os.path.join(BASE_DIR, "econofisica.db")
+    DATABASE_URL = f"sqlite+aiosqlite:///{DB_PATH}"
 
 engine = create_async_engine(DATABASE_URL, echo=False)
 AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)

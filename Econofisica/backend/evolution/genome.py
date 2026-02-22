@@ -49,6 +49,15 @@ GENOME_BOUNDS = {
     "use_hull": (0.0, 1.0),                   # Flag: usar HMA em vez de SMA crossover
     # Autocorrelation weight
     "w_autocorr": (-2.0, 2.0),               # Peso da autocorrelacao no scorer
+    # Tier 0: Microestrutura (Novos genes)
+    "w_obi": (-2.0, 2.0),                    # Peso do Order Book Imbalance
+    "w_tfi": (-2.0, 2.0),                    # Peso do Trade Flow Imbalance
+    "w_vpin": (-2.0, 0.0),                   # Peso da toxicidade (apenas penaliza)
+    "w_oi": (-2.0, 2.0),                     # Peso do Open Interest Delta
+    # Tier 5: Multi-Timeframe (MTF)
+    "use_mtf": (0.0, 1.0),                   # Flag: ativar filtro macro (4h/1d)
+    "mtf_hurst_min": (0.55, 0.75),           # Hurst mínimo no macro para TRENDING
+    "mtf_kalman_confirm": (0.0, 1.0),        # Flag: preço deve estar no mesmo lado do Kalman macro
 }
 
 # Parâmetros inteiros (arredondar no uso)
@@ -112,6 +121,17 @@ class StrategyGenome:
 
     # Autocorrelation
     w_autocorr: float = 0.0                 # Peso da autocorrelacao no scorer
+
+    # Microestrutura (Tier 0)
+    w_obi: float = 0.6
+    w_tfi: float = 0.5
+    w_vpin: float = -0.4
+    w_oi: float = 0.3
+
+    # Multi-Timeframe (Tier 5)
+    use_mtf: float = 1.0                    # ON por default
+    mtf_hurst_min: float = 0.60
+    mtf_kalman_confirm: float = 1.0
 
     # Identity (não evoluem)
     genome_id: str = field(default_factory=lambda: str(uuid.uuid4()))
@@ -177,4 +197,24 @@ class StrategyGenome:
             "take_profit_pct": self.take_profit_pct,
             "use_hull": self.use_hull >= 0.5,
             "hull_period": int(self.hull_period),
+            # Pesos do Scorer
+            "w_obi": self.w_obi,
+            "w_tfi": self.w_tfi,
+            "w_vpin": self.w_vpin,
+            "w_oi": self.w_oi,
+            "w_hurst": self.w_hurst,
+            "w_entropy": self.w_entropy,
+            "w_kalman": self.w_kalman,
+            "w_dfa": self.w_dfa,
+            "w_vol": self.w_vol,
+            "w_stability": self.w_stability,
+            "w_tsallis": self.w_tsallis,
+            "w_lyapunov": self.w_lyapunov,
+            "w_psd": self.w_psd,
+            "w_autocorr": self.w_autocorr,
+            "p_min_threshold": self.p_min_threshold,
+            # MTF Params
+            "use_mtf": self.use_mtf >= 0.5,
+            "mtf_hurst_min": self.mtf_hurst_min,
+            "mtf_kalman_confirm": self.mtf_kalman_confirm >= 0.5,
         }

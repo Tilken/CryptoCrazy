@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getRobot, getRobotTrades, getRobotLogs, getKlines, getKlinesFromCentral, startRobot, stopRobot, pauseRobot } from '../services/api';
 import PriceChart from '../components/Charts/PriceChart';
 import EquityCurve from '../components/Charts/EquityCurve';
-import { createWebSocket } from '../services/api';
+import useStore from '../store/useStore';
 
 const S = {
   header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
@@ -64,7 +64,9 @@ export default function RobotDetail() {
   const [tab, setTab] = useState('chart');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
-  const wsRef = useRef(null);
+
+  const storeRobots = useStore((s) => s.robots);
+  const recentEvents = useStore((s) => s.recentEvents);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -107,22 +109,23 @@ export default function RobotDetail() {
     load();
   }, [id, load]);
 
+  // Sincroniza realtimeStats com o store quando o robô atualiza
   useEffect(() => {
-    if (!id) return;
-    const ws = createWebSocket(id);
-    wsRef.current = ws;
-    ws.onmessage = (e) => {
-      try {
-        const msg = JSON.parse(e.data);
-        if (msg.event === 'robot_status') setRealtimeStats(msg.data);
-        if (msg.event === 'signal') setRecentSignal(msg.data);
-        if (msg.event === 'trade') {
-          setTrades((prev) => [msg.data, ...prev].slice(0, 100));
-        }
-      } catch { /* ignora */ }
-    };
-    return () => { try { ws.close(); } catch { /* ignora */ } };
-  }, [id]);
+    const found = storeRobots.find((r) => r.id === id);
+    if (found?.realtime_stats) setRealtimeStats(found.realtime_stats);
+  }, [storeRobots, id]);
+
+  // Para sinal recente, filtre recentEvents por robot_id e event === 'signal'
+  useEffect(() => {
+    const evt = recentEvents.find((e) => e.robot_id === id && e.event === 'signal');
+    if (evt?.data) setRecentSignal(evt.data);
+  }, [recentEvents, id]);
+
+  // Para novos trades em tempo real, filtre recentEvents por event === 'trade'
+  useEffect(() => {
+    const evt = recentEvents.find((e) => e.robot_id === id && e.event === 'trade');
+    if (evt?.data) setTrades((prev) => [evt.data, ...prev].slice(0, 100));
+  }, [recentEvents, id]);
 
   const action = async (fn) => {
     try {
