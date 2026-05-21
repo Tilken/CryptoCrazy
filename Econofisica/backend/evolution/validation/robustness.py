@@ -38,14 +38,16 @@ from typing import Optional, List, Dict
 #   - MC observado:  ~32 min (>1800s → timeout no logs! resultados continuavam
 #                              em background mas wrapper marcava DONE prematuro).
 #                    Anterior=1800s era INSUFICIENTE. Novo=5400s (~90min, 3x margem).
-#   - SPP nunca observado completo. ~33 params × 2 dirs × n_genomas. Estimado ~16min.
-#                                   Novo=3600s (60min, 4x margem estimada).
+#   - SPP observado 2026-05-21 03:46 (BTC a0eb350f): 1 genoma terminou em 57min;
+#                    timeout antigo de 3600s era apertado e bateu aos 60min com
+#                    1/3 genomas completos. Bump para 7200s (2h, ~1.3x do observado
+#                    para 3 paralelos no pior caso).
 #
 # Override via env: ECONO_TIMEOUT_WFM, ECONO_TIMEOUT_MC, ECONO_TIMEOUT_SPP (em segundos).
 _PHASE_TIMEOUT_SECONDS = {
     "wfm": int(os.environ.get("ECONO_TIMEOUT_WFM", "3600")),
     "mc":  int(os.environ.get("ECONO_TIMEOUT_MC",  "5400")),
-    "spp": int(os.environ.get("ECONO_TIMEOUT_SPP", "3600")),
+    "spp": int(os.environ.get("ECONO_TIMEOUT_SPP", "7200")),
 }
 
 from backend.evolution.core.genome import StrategyGenome, GENOME_KEYS, GENOME_BOUNDS
