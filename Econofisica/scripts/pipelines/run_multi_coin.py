@@ -25,10 +25,11 @@ logging.basicConfig(
 )
 logger = logging.getLogger("multi_coin")
 
-TIMEFRAME = "1h"
-DAYS = 365
-POPULATION_SIZE = 40
-GENERATIONS = 15
+# v2 2026-05-25: TF primária 4h (era 1h); 730d janela (era 365d). MTF 1h/4h/1d.
+TIMEFRAME = os.environ.get("ECONO_TIMEFRAME", "4h")
+DAYS = int(os.environ.get("ECONO_EVOLUTION_DAYS", "730"))
+POPULATION_SIZE = int(os.environ.get("ECONO_POP_SIZE", "40"))
+GENERATIONS = int(os.environ.get("ECONO_GENERATIONS", "15"))
 CAPITAL = 1000.0
 POSITION_SIZE = 100.0
 POLL_INTERVAL = 15
