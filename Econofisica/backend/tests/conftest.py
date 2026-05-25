@@ -23,6 +23,18 @@ if _ECONO_ROOT not in sys.path:
     sys.path.insert(0, _ECONO_ROOT)
 
 
+# v2 2026-05-25: testes legacy abrem+fecham posições imediatamente. O gate
+# min_hold_hours=4h (default em produção) os quebra. Em ambiente de teste, o
+# default vira 0h. Testes específicos sobrescrevem via monkeypatch.
+@pytest.fixture(autouse=True)
+def _disable_min_hold_for_tests():
+    from backend.config.settings import settings
+    saved = settings.min_hold_hours
+    settings.min_hold_hours = 0.0
+    yield
+    settings.min_hold_hours = saved
+
+
 # ---------------------------------------------------------------------------
 # Synthetic OHLCV data generator
 # ---------------------------------------------------------------------------
