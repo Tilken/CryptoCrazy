@@ -38,7 +38,18 @@ class Settings(BaseSettings):
     telegram_chat_id: Optional[str] = None
 
     # Risk Management Global
-    max_global_drawdown_pct: float = 20.0  # Kill-switch se soma de DD > 20%
+    max_global_drawdown_pct: float = 20.0  # Kill-switch se DD agregado > 20%
+
+    # v2 2026-05-25: gate de holding period mínimo (reduz turnover)
+    min_hold_hours: float = 4.0
+    # v2: turnover penalty no fitness (penaliza N trades acima do alvo)
+    target_trades_per_year: int = 360       # ~30/mês = baixa frequência
+    turnover_penalty_alpha: float = 0.002   # tune
+    # v2: defaults da nova evolução
+    evolution_days_default: int = 730       # 2 anos
+    validation_mode: str = "random"         # alternating | random
+    validation_folds: int = 8
+    validation_purge_days: int = 3
 
     # Logging
     log_level: str = "INFO"
@@ -115,15 +126,41 @@ def encrypt_api_key(plaintext: str) -> str:
 
 
 def decrypt_api_key(ciphertext: str) -> str:
-    """Descriptografa uma API key. Retorna plaintext."""
+    """Descriptografa uma API key. Retorna plaintext.
+
+    SEC-01 fix (2026-04-16):
+      Previously the except branch returned `ciphertext` unchanged, silently
+      masking decryption failures. In production this could mean the Bybit
+      client receives garbled ciphertext as if it were a real key — the
+      exchange rejects it, but the ciphertext may land in logs, exceptions
+      or monitoring, leaking the encrypted credential. Now we:
+        - in production: raise RuntimeError (fail closed, no leak)
+        - in dev/test: log a WARNING and return input (legacy unencrypted keys)
+    """
+    env = os.environ.get("ENV", "dev").lower()
+    is_prod = env not in ("dev", "development", "test")
+
     if not _cipher:
-        if os.environ.get("ENV", "dev").lower() not in ("dev", "development", "test"):
+        if is_prod:
             raise RuntimeError("ENCRYPTION_KEY obrigatoria em producao.")
+        _logger.warning(
+            "decrypt_api_key: cipher not configured; returning input as-is (dev mode)."
+        )
         return ciphertext
     try:
         return _cipher.decrypt(ciphertext.encode()).decode()
-    except Exception:
-        return ciphertext  # Fallback se não for texto criptografado
+    except Exception as e:
+        if is_prod:
+            # Fail loudly — never hand back potentially-encrypted text as
+            # if it were a valid plaintext credential.
+            raise RuntimeError(
+                f"decrypt_api_key failed in production (refusing silent fallback): {type(e).__name__}"
+            ) from e
+        _logger.warning(
+            "decrypt_api_key: decryption failed (legacy unencrypted key?); "
+            "returning input as-is in dev mode: %s", type(e).__name__,
+        )
+        return ciphertext
 
 
 def generate_encryption_key() -> str:
