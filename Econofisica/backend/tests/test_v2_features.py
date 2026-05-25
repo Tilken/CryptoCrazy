@@ -176,3 +176,20 @@ def test_validation_settings_defaults_v2():
     assert settings.validation_folds == 8
     assert settings.validation_purge_days == 3
     assert settings.evolution_days_default == 730
+
+
+def test_physics_timeframe_setting_default_1h():
+    """v2 fix #2 2026-05-25: physics roda em 1h (default), antes era 15m."""
+    from backend.config.settings import Settings
+    assert Settings().physics_timeframe == "1h"
+
+
+def test_engine_uses_physics_timeframe_from_settings():
+    """Engine pre-compute deve ler settings.physics_timeframe e mapear para
+    df_phys, não usar df_15m hard-coded."""
+    import inspect
+    from backend.evolution.core import engine
+    src = inspect.getsource(engine.run_evolution)
+    # Sinais textuais do fix
+    assert "physics_timeframe" in src, "engine não lê settings.physics_timeframe"
+    assert "_phys_df_map" in src or "df_phys" in src, "engine não mapeia TF→df"

@@ -866,20 +866,26 @@ async def run_evolution(
             #   produzindo o mesmo ratio que o robot usa. Yang-Zhang é exposto como
             #   feature SEPARADA (`yz_vol`) apenas no robot_runner, mas o scorer ainda
             #   não tem weight pra ele (ver BUGFIX_PLAN: w_yz_vol como enhancement futuro).
+            # v2 2026-05-25 (fix #2): physics em 1h (settings.physics_timeframe). Reduz n_bars
+            # dramaticamente (730d × 1h = 17521 bars vs 70081 em 15m → ~4x speedup no pre-compute).
             from backend.evolution.fitness import _compute_physics_base, _PHYSICS_INTERVAL
-            prices_pre = df_15m["close"].values.astype(np.float64)
+            from backend.config.settings import settings as _v2_stngs
+            _phys_tf = _v2_stngs.physics_timeframe
+            _phys_df_map = {"15m": df_15m, "1h": df_1h, "4h": df_4h}
+            df_phys = _phys_df_map.get(_phys_tf, df_15m)
+            prices_pre = df_phys["close"].values.astype(np.float64)
             returns_pre = np.diff(np.log(prices_pre + 1e-10))
-            volumes_pre = df_15m["volume"].values.astype(np.float64) if "volume" in df_15m.columns else None
+            volumes_pre = df_phys["volume"].values.astype(np.float64) if "volume" in df_phys.columns else None
             n_bars_pre = len(prices_pre)
             for i_pre in range(_PHYSICS_INTERVAL, n_bars_pre, _PHYSICS_INTERVAL):
                 block_pre = i_pre // _PHYSICS_INTERVAL
                 actual_i = min(i_pre + _PHYSICS_INTERVAL - 1, n_bars_pre - 1)
                 task_physics_cache[block_pre] = _compute_physics_base(
                     prices_pre, returns_pre, actual_i, volumes_pre,
-                    timeframe="15m",  # MED-09: annualização correta nos outros features
+                    timeframe=_phys_tf,  # MED-09: annualização correta por TF
                 )
             n_blocks = len(task_physics_cache)
-            logger.info(f"[{task_id[:8]}] Pre-computed {n_blocks} physics blocks ({n_bars_pre} bars)")
+            logger.info(f"[{task_id[:8]}] Pre-computed {n_blocks} physics blocks ({n_bars_pre} bars @ {_phys_tf})")
 
             seed = int(time.time() * 1000) % (2**31)
 

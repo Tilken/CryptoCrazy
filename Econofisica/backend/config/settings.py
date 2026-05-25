@@ -42,6 +42,9 @@ class Settings(BaseSettings):
 
     # v2 2026-05-25: gate de holding period mínimo (reduz turnover)
     min_hold_hours: float = 4.0
+    # v2 2026-05-25 (fix #2): physics em 1h em vez de 15m → menos bars,
+    # pre-compute mais rápido. Trade loop continua em sua TF própria (4h via timeframe_idx).
+    physics_timeframe: str = "1h"
     # v2: turnover penalty no fitness (penaliza N trades acima do alvo)
     target_trades_per_year: int = 360       # ~30/mês = baixa frequência
     turnover_penalty_alpha: float = 0.002   # tune

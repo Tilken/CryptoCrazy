@@ -17,6 +17,7 @@ $env:ECONO_MIN_HOLD_HOURS = "4"
 $env:ECONO_VALIDATION_MODE = "random"
 $env:ECONO_VALIDATION_FOLDS = "8"
 $env:ECONO_VALIDATION_PURGE_DAYS = "3"
+$env:ECONO_PHYSICS_TIMEFRAME = "1h"  # v2 fix #2 2026-05-25: physics em 1h (4x menos bars pre-compute vs 15m)
 
 $py = Join-Path $repoRoot ".venv\Scripts\python.exe"
 
