@@ -1,0 +1,348 @@
+"""
+Genoma de estratégia econofísica.
+
+Define todos os parâmetros evoluíveis com bounds e defaults.
+Usa floats puros para compatibilidade com scipy.optimize.differential_evolution.
+Parâmetros inteiros são arredondados no uso; booleanos usam threshold 0.5.
+"""
+import logging
+import uuid
+from dataclasses import dataclass, field, asdict
+from typing import Optional
+import numpy as np
+
+logger = logging.getLogger(__name__)
+
+
+# Bounds para cada parâmetro: (min, max)
+GENOME_BOUNDS = {
+    "hurst_window": (30.0, 300.0),
+    "hurst_trend_threshold": (0.55, 0.75),
+    "hurst_meanrev_threshold": (0.25, 0.45),
+    "entropy_threshold": (0.60, 0.95),
+    "kalman_q": (0.0001, 0.01),
+    "kalman_r": (0.01, 1.0),
+    "kalman_k": (0.5, 3.0),
+    "trend_fast_ma": (5.0, 30.0),
+    "trend_slow_ma": (20.0, 100.0),
+    "meanrev_z_threshold": (1.0, 3.0),
+    "w_hurst": (-2.0, 2.0),
+    "w_entropy": (-2.0, 0.0),
+    "w_kalman": (0.0, 2.0),
+    "w_dfa": (-2.0, 2.0),
+    "w_vol": (-2.0, 0.0),
+    "w_stability": (0.0, 2.0),
+    # Novas features: astronomia/oceanografia
+    "w_tsallis": (-2.0, 2.0),    # Entropia Tsallis (complexidade)
+    "w_lyapunov": (-2.0, 2.0),   # Expoente de Lyapunov (caos)
+    "w_psd": (-2.0, 2.0),        # Slope PSD (ruído colorido)
+    "p_min_threshold": (0.35, 0.65),  # Sprint A: teto 0.70→0.65, piso 0.40→0.35 (mais trades)
+    "stop_loss_pct": (0.5, 5.0),
+    "take_profit_pct": (1.0, 15.0),
+    "position_size_pct": (1.0, 20.0),
+    "use_dfa": (0.0, 1.0),
+    "multi_scale": (0.0, 1.0),
+    "use_lyapunov": (0.0, 1.0),  # Flag: ativar Lyapunov (custoso, OFF por default)
+    "use_psd": (0.0, 1.0),       # Flag: ativar PSD beta
+    # Leverage dinâmico
+    "max_leverage": (1.0, 20.0),              # Alavancagem máxima
+    "leverage_confidence_floor": (0.85, 0.95), # v2 2026-05-25: piso elevado 0.50→0.85 para reduzir turnover (entries só em alta convicção)
+    # Hull Moving Average
+    "hull_period": (10.0, 100.0),             # Periodo do HMA
+    "use_hull": (0.0, 1.0),                   # Flag: usar HMA em vez de SMA crossover
+    # Autocorrelation weight
+    "w_autocorr": (-2.0, 2.0),               # Peso da autocorrelacao no scorer
+    # Tier 0: Microestrutura (Novos genes)
+    "w_obi": (-2.0, 2.0),                    # Peso do Order Book Imbalance
+    "w_tfi": (-2.0, 2.0),                    # Peso do Trade Flow Imbalance
+    "w_vpin": (-2.0, 0.0),                   # Peso da toxicidade (apenas penaliza)
+    "w_oi": (-2.0, 2.0),                     # Peso do Open Interest Delta
+    # Tier 5: Multi-Timeframe (MTF)
+    "use_mtf": (0.0, 1.0),                   # Flag: ativar filtro macro (4h/1d)
+    "mtf_hurst_min": (0.55, 0.75),           # Hurst mínimo no macro para TRENDING
+    "mtf_kalman_confirm": (0.0, 1.0),        # Flag: preço deve estar no mesmo lado do Kalman macro
+    # Tier 7: Ising Model (Econofísica 2.0)
+    # Convention (2026-05-14): f_ising is HIGH when market is healthy (low
+    # herding), so positive weight penalizes high-Ising trades (manada).
+    # See backend/core/probability/scorer.py:154 for the formula.
+    "w_ising_chi": (0.0, 2.0),
+    "use_ising": (0.0, 1.0),                 # Flag: ativar features Ising
+    # Regime hard-filter (2026-05-14): blocks counter-trend trades when Hurst
+    # is above threshold. Genome can evolve `allow_counter_trend` if mean-rev
+    # behaviour is actually beneficial on this market.
+    "hurst_filter_threshold": (0.55, 0.80),
+    "allow_counter_trend": (0.0, 1.0),
+    # v2 2026-05-25: timeframe primário fixado em 4h. Bound restrito a [3.0, 3.49]
+    # → int(idx) sempre = 3 = "240" (4h). Reduz turnover (TF maior = menos sinais).
+    # Anterior: (0.0, 3.49) com 4 slots [5m, 15m, 1h, 4h].
+    "timeframe_idx": (3.0, 3.49),
+}
+
+# Operational timeframe options (minutes string, matches Bybit + POLL_INTERVAL).
+TIMEFRAME_MINUTES = ["5", "15", "60", "240"]
+# Map TF minutes to robot_runner POLL_INTERVAL keys.
+TF_TO_POLL_KEY = {"5": "5m", "15": "15m", "60": "1h", "240": "4h"}
+
+
+def timeframe_idx_to_minutes(idx: float) -> str:
+    i = max(0, min(int(idx), len(TIMEFRAME_MINUTES) - 1))
+    return TIMEFRAME_MINUTES[i]
+
+
+def timeframe_idx_to_poll_key(idx: float) -> str:
+    return TF_TO_POLL_KEY[timeframe_idx_to_minutes(idx)]
+
+# Parâmetros inteiros (arredondar no uso). timeframe_idx flora-se em get_timeframe().
+INTEGER_PARAMS = {"hurst_window", "trend_fast_ma", "trend_slow_ma", "hull_period", "timeframe_idx"}
+
+# Chaves em ordem determinística para vetor
+GENOME_KEYS = list(GENOME_BOUNDS.keys())
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Simplification presets (combate overfitting via redução de graus-de-liberdade)
+# ──────────────────────────────────────────────────────────────────────────────
+# Usage: passar ao `run_evolution(lock_params=SIMPLIFICATION_PRESETS["minimal"])`.
+# DE continua explorando todos os dims, mas o fitness usa os valores fixos —
+# reduz efetivamente os DoF usados pelo scorer/strategy.
+
+SIMPLIFICATION_PRESETS = {
+    # "minimal": somente Hurst + Kalman; desliga tudo que é caro/opcional.
+    # Reduz ~7 flags e 5 pesos ao zero = ~12 DoF a menos.
+    "minimal": {
+        "use_dfa": 0.0,
+        "multi_scale": 0.0,
+        "use_lyapunov": 0.0,
+        "use_psd": 0.0,
+        "use_hull": 0.0,
+        "use_mtf": 0.0,
+        "use_ising": 0.0,
+        "w_tsallis": 0.0,
+        "w_lyapunov": 0.0,
+        "w_psd": 0.0,
+        "w_autocorr": 0.0,
+        "w_ising_chi": 0.0,
+    },
+    # "no_ising": mantém física básica, só desliga Ising (mais novo, menos testado).
+    "no_ising": {
+        "use_ising": 0.0,
+        "w_ising_chi": 0.0,
+    },
+    # "no_expensive": desliga features caras (Lyapunov O(n²), LPPLS já é só pre-filter).
+    "no_expensive": {
+        "use_lyapunov": 0.0,
+        "w_lyapunov": 0.0,
+    },
+    # "core_only": somente scorer weights core (hurst, entropy, kalman, vol, stability),
+    # desliga TODOS os pesos auxiliares + todas flags (máxima simplicidade).
+    "core_only": {
+        "use_dfa": 0.0,
+        "multi_scale": 0.0,
+        "use_lyapunov": 0.0,
+        "use_psd": 0.0,
+        "use_hull": 0.0,
+        "use_mtf": 0.0,
+        "use_ising": 0.0,
+        "w_dfa": 0.0,
+        "w_tsallis": 0.0,
+        "w_lyapunov": 0.0,
+        "w_psd": 0.0,
+        "w_autocorr": 0.0,
+        "w_ising_chi": 0.0,
+        "w_obi": 0.0,
+        "w_tfi": 0.0,
+        "w_vpin": 0.0,
+        "w_oi": 0.0,
+    },
+}
+
+
+@dataclass
+class StrategyGenome:
+    """
+    Parâmetros evoluíveis de uma estratégia econofísica.
+
+    Todos os parâmetros são floats para compatibilidade com scipy DE.
+    """
+    # Regime Detection
+    hurst_window: float = 100.0
+    hurst_trend_threshold: float = 0.62
+    hurst_meanrev_threshold: float = 0.38
+    entropy_threshold: float = 0.80
+    kalman_q: float = 0.001
+    kalman_r: float = 0.1
+    kalman_k: float = 1.5
+    trend_fast_ma: float = 10.0
+    trend_slow_ma: float = 50.0
+    meanrev_z_threshold: float = 1.5
+
+    # Probability Weights
+    w_hurst: float = 0.8
+    w_entropy: float = -0.6
+    w_kalman: float = 0.5
+    w_dfa: float = 0.7
+    w_vol: float = -0.4
+    w_stability: float = 0.6
+    p_min_threshold: float = 0.50  # Sprint A: default 0.52→0.50 (gerar mais trades)
+
+    # Risk
+    stop_loss_pct: float = 2.0
+    take_profit_pct: float = 4.0
+    position_size_pct: float = 10.0
+
+    # Pesos novas features (astronomia/oceanografia)
+    w_tsallis: float = 0.4      # Tsallis entropy (alta = caótico → penaliza)
+    w_lyapunov: float = -0.5    # Lyapunov (positivo = caótico → penaliza)
+    w_psd: float = 0.3          # PSD beta (pink noise ≈ ideal → favorece)
+
+    # Feature flags (0.0 = off, 1.0 = on)
+    use_dfa: float = 1.0
+    multi_scale: float = 1.0
+    use_lyapunov: float = 0.0   # OFF por default (custoso; evolução pode ligar)
+    use_psd: float = 1.0        # ON por default (barato via FFT)
+
+    # Leverage dinâmico
+    max_leverage: float = 1.0               # 1x = sem alavancagem (default conservador)
+    leverage_confidence_floor: float = 0.87  # v2 2026-05-25: default elevado para reduzir turnover
+
+    # Hull Moving Average
+    hull_period: float = 30.0               # Periodo do HMA (arredondado no uso)
+    use_hull: float = 0.0                   # Flag: usar HMA (0=off, 1=on)
+
+    # Autocorrelation
+    w_autocorr: float = 0.0                 # Peso da autocorrelacao no scorer
+
+    # Microestrutura (Tier 0)
+    w_obi: float = 0.6
+    w_tfi: float = 0.5
+    w_vpin: float = -0.4
+    w_oi: float = 0.3
+
+    # Multi-Timeframe (Tier 5)
+    use_mtf: float = 1.0                    # ON por default
+    mtf_hurst_min: float = 0.60
+    mtf_kalman_confirm: float = 1.0
+
+    # Ising Model (Tier 7 — Econofísica 2.0)
+    w_ising_chi: float = 0.5                # Convention 2026-05-14: positive penalizes herding
+
+    # Regime hard-filter (2026-05-14)
+    hurst_filter_threshold: float = 0.65
+    allow_counter_trend: float = 0.0        # Default: block counter-trend in trending regime
+
+    # Operational timeframe (2026-05-15) — floor to int idx of TIMEFRAME_MINUTES
+    timeframe_idx: float = 3.0              # v2 2026-05-25: default 3 → "240" min (4h)
+    use_ising: float = 0.0                  # OFF por default (evolução pode ligar)
+
+    # Identity (não evoluem)
+    genome_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    generation: int = 0
+    parent_id: Optional[str] = None
+
+    def to_vector(self) -> np.ndarray:
+        """Converte para vetor de floats para scipy.optimize."""
+        return np.array([getattr(self, k) for k in GENOME_KEYS], dtype=float)
+
+    @classmethod
+    def from_vector(
+        cls,
+        vec: np.ndarray,
+        genome_id: str = None,
+        generation: int = 0,
+        parent_id: str = None,
+    ) -> 'StrategyGenome':
+        """Cria StrategyGenome a partir de vetor de floats (output do DE)."""
+        expected = len(GENOME_KEYS)
+        if len(vec) < expected:
+            logger.warning(
+                f"from_vector: vetor tem {len(vec)} elementos, esperado {expected}. "
+                f"Params faltantes usarao defaults: {GENOME_KEYS[len(vec):]}"
+            )
+        kwargs = {}
+        for i, key in enumerate(GENOME_KEYS):
+            if i < len(vec):
+                val = float(vec[i])
+                # V5 fix: validate bounds
+                lo, hi = GENOME_BOUNDS[key]
+                val = float(np.clip(val, lo, hi))
+                if key in INTEGER_PARAMS:
+                    val = float(round(val))
+                    val = float(np.clip(val, lo, hi))  # re-clip after round
+                kwargs[key] = val
+            # else: usa default do dataclass (backward compat com vetores antigos)
+
+        return cls(
+            **kwargs,
+            genome_id=genome_id or str(uuid.uuid4()),
+            generation=generation,
+            parent_id=parent_id,
+        )
+
+    @classmethod
+    def bounds(cls) -> list:
+        """Retorna lista de (min, max) para scipy.optimize.differential_evolution."""
+        return [GENOME_BOUNDS[k] for k in GENOME_KEYS]
+
+    def to_dict(self) -> dict:
+        """Serializa para JSON."""
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> 'StrategyGenome':
+        """Deserializa de JSON."""
+        valid = {k: v for k, v in d.items() if k in cls.__dataclass_fields__}
+        return cls(**valid)
+
+    def get_strategy_params(self) -> dict:
+        """Converte para formato strategy_params usado pelas estratégias existentes."""
+        return {
+            "hurst_window": int(self.hurst_window),
+            "hurst_trend_threshold": self.hurst_trend_threshold,
+            "hurst_meanrev_threshold": self.hurst_meanrev_threshold,
+            "entropy_threshold": self.entropy_threshold,
+            "process_noise": self.kalman_q,
+            "measurement_noise": self.kalman_r,
+            "k_threshold": self.kalman_k,
+            "fast_ma": int(self.trend_fast_ma),
+            "slow_ma": int(self.trend_slow_ma),
+            "z_threshold": self.meanrev_z_threshold,
+            "stop_loss_pct": self.stop_loss_pct,
+            "take_profit_pct": self.take_profit_pct,
+            "use_hull": self.use_hull >= 0.5,
+            "hull_period": int(self.hull_period),
+            # Pesos do Scorer
+            "w_obi": self.w_obi,
+            "w_tfi": self.w_tfi,
+            "w_vpin": self.w_vpin,
+            "w_oi": self.w_oi,
+            "w_hurst": self.w_hurst,
+            "w_entropy": self.w_entropy,
+            "w_kalman": self.w_kalman,
+            "w_dfa": self.w_dfa,
+            "w_vol": self.w_vol,
+            "w_stability": self.w_stability,
+            "w_tsallis": self.w_tsallis,
+            "w_lyapunov": self.w_lyapunov,
+            "w_psd": self.w_psd,
+            "w_autocorr": self.w_autocorr,
+            "p_min_threshold": self.p_min_threshold,
+            # MTF Params
+            "use_mtf": self.use_mtf >= 0.5,
+            "mtf_hurst_min": self.mtf_hurst_min,
+            "mtf_kalman_confirm": self.mtf_kalman_confirm >= 0.5,
+            # Ising
+            "w_ising_chi": self.w_ising_chi,
+            "use_ising": self.use_ising >= 0.5,
+            # Regime hard-filter (2026-05-14)
+            "hurst_filter_threshold": self.hurst_filter_threshold,
+            "allow_counter_trend": self.allow_counter_trend,
+            # Operational timeframe (2026-05-15)
+            "timeframe_idx": self.timeframe_idx,
+            "timeframe_minutes": self.get_timeframe_minutes(),
+        }
+
+    def get_timeframe_minutes(self) -> str:
+        return timeframe_idx_to_minutes(self.timeframe_idx)
+
+    def get_timeframe_poll_key(self) -> str:
+        return timeframe_idx_to_poll_key(self.timeframe_idx)
