@@ -1,281 +1,364 @@
 "use client";
 
-import { useEffect } from "react";
-import { useAccount } from "wagmi";
-import { WalletGuard } from "@/components/web3/WalletGuard";
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card";
+/**
+ * /portfolio — Personal portfolio tracker (Felipe pivot 2026-05-25).
+ *
+ * Read-only. Wallet address salvo em localStorage. Lê /api/portfolio/* e
+ * renderiza cards por posição + sidebar agregado + equity curve + heatmap
+ * chain × protocol.
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { usePositions, type OnChainPosition } from "@/hooks/usePositions";
-import { useCollectFees, useRemoveLiquidity } from "@/hooks/useManagePosition";
-import { toast } from "sonner";
-import Link from "next/link";
-import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { Input } from "@/components/ui/input";
+import {
+  fetchPositions, fetchSummary, fetchHistory, fetchAlerts, forceSnapshot,
+  type Position, type PortfolioSummary, type EquityPoint, type PortfolioAlert,
+} from "@/services/portfolio-api";
 
-const FEE_LABELS: Record<number, string> = {
-  100: "0.01%",
-  500: "0.05%",
-  3000: "0.3%",
-  10000: "1%",
+const WALLET_LS_KEY = "felipool:personal_wallet";
+
+type Period = "24h" | "7d" | "30d" | "365d";
+const STATUS_COLOR: Record<Position["status"], string> = {
+  healthy: "text-emerald-400 border-emerald-500/30",
+  warning: "text-amber-400 border-amber-500/30",
+  critical: "text-red-400 border-red-500/30",
+  expired: "text-slate-400 border-slate-500/30",
+  unknown: "text-slate-500 border-slate-600/30",
 };
 
-function PositionCard({
-  position,
-  onCollect,
-  onClose,
-  isCollecting,
-  isClosing,
-}: {
-  position: OnChainPosition;
-  onCollect: (tokenId: bigint) => void;
-  onClose: (tokenId: bigint, liquidity: bigint) => void;
-  isCollecting: boolean;
-  isClosing: boolean;
-}) {
-  const fmt = (n: number) => {
-    if (n >= 1000) return n.toFixed(2);
-    if (n >= 1) return n.toFixed(4);
-    return n.toFixed(6);
+export default function PortfolioPage() {
+  const [walletInput, setWalletInput] = useState("");
+  const [wallet, setWallet] = useState("");
+  const [positions, setPositions] = useState<Position[]>([]);
+  const [summary, setSummary] = useState<PortfolioSummary | null>(null);
+  const [history, setHistory] = useState<EquityPoint[]>([]);
+  const [alerts, setAlerts] = useState<PortfolioAlert[]>([]);
+  const [period, setPeriod] = useState<Period>("30d");
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    const saved = typeof window !== "undefined" ? localStorage.getItem(WALLET_LS_KEY) : null;
+    if (saved) {
+      setWallet(saved);
+      setWalletInput(saved);
+    }
+  }, []);
+
+  const refresh = useCallback(async (w: string) => {
+    if (!w || !/^0x[a-fA-F0-9]{40}$/.test(w)) {
+      setErr("wallet inválido (0x + 40 hex)");
+      return;
+    }
+    setLoading(true);
+    setErr(null);
+    try {
+      const [p, s, h, a] = await Promise.all([
+        fetchPositions(w),
+        fetchSummary(w),
+        fetchHistory(w, period),
+        fetchAlerts(w, 24),
+      ]);
+      setPositions(p.positions);
+      setSummary(s);
+      setHistory(h.points);
+      setAlerts(a.alerts);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, [period]);
+
+  useEffect(() => {
+    if (wallet) refresh(wallet);
+  }, [wallet, refresh]);
+
+  const saveWallet = () => {
+    const w = walletInput.trim();
+    if (!w) return;
+    localStorage.setItem(WALLET_LS_KEY, w);
+    setWallet(w);
   };
 
-  const rangeTotal = position.upperPrice - position.lowerPrice;
-  const cursorPos =
-    position.currentPrice && rangeTotal > 0
-      ? ((position.currentPrice - position.lowerPrice) / rangeTotal) * 100
-      : 50;
+  const handleSnapshot = async () => {
+    if (!wallet) return;
+    setLoading(true);
+    try {
+      await forceSnapshot(wallet);
+      await refresh(wallet);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
-    <Card className="border-border/50">
-      <CardContent className="p-5 space-y-4">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <h3 className="font-semibold">
-              {position.token0.symbol} / {position.token1.symbol}
-            </h3>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-              {FEE_LABELS[position.fee] || `${position.fee / 10000}%`}
-            </span>
-            <span className="text-[10px] font-mono text-muted-foreground/60">
-              #{position.tokenId.toString()}
-            </span>
-          </div>
-          <span
-            className={`text-xs px-2 py-0.5 rounded-full ${
-              position.inRange
-                ? "bg-green-500/15 text-green-400 border border-green-500/30"
-                : "bg-red-500/15 text-red-400 border border-red-500/30"
-            }`}
-          >
-            {position.inRange ? "In Range" : "Out of Range"}
-          </span>
-        </div>
+    <div className="container mx-auto max-w-7xl py-8 px-4 space-y-6">
+      <header>
+        <h1 className="text-3xl font-bold tracking-tight">Personal Portfolio</h1>
+        <p className="text-muted-foreground">
+          Read-only. Wallet salvo em localStorage. 9 posições monitoradas:
+          Pendle PTs/YTs, Morpho vault, sUSDe, HLP, USDY, Gamma LP, Revert Lend.
+        </p>
+      </header>
 
-        {/* Range Bar */}
-        <div className="space-y-1">
-          <div className="flex justify-between text-xs text-muted-foreground font-mono">
-            <span>{fmt(position.lowerPrice)}</span>
-            {position.currentPrice && (
-              <span className="text-green-400">{fmt(position.currentPrice)}</span>
-            )}
-            <span>{fmt(position.upperPrice)}</span>
-          </div>
-          <div className="relative h-2 bg-border/30 rounded-full overflow-hidden">
-            <div className="absolute inset-0 bg-indigo-500/20 rounded-full" />
-            {position.currentPrice && (
-              <div
-                className="absolute top-0 bottom-0 w-1.5 bg-green-400 rounded-full shadow-[0_0_6px_rgba(74,222,128,0.5)]"
-                style={{
-                  left: `calc(${Math.min(Math.max(cursorPos, 2), 98)}% - 3px)`,
-                }}
-              />
-            )}
-          </div>
-          <div className="flex justify-between text-[10px] text-muted-foreground/60">
-            <span>Lower</span>
-            <span>Current</span>
-            <span>Upper</span>
-          </div>
-        </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>Wallet</CardTitle>
+          <CardDescription>0x... — apenas leitura. Não conectamos sua wallet.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex gap-2">
+          <Input value={walletInput} onChange={(e) => setWalletInput(e.target.value)}
+                 placeholder="0x..." className="font-mono text-xs" />
+          <Button onClick={saveWallet}>Salvar + atualizar</Button>
+          {wallet && (
+            <Button variant="outline" onClick={handleSnapshot} disabled={loading}>
+              {loading ? "Snapshot…" : "Force snapshot"}
+            </Button>
+          )}
+        </CardContent>
+      </Card>
 
-        {/* Details grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-          <div>
-            <span className="text-muted-foreground">Tick Range</span>
-            <p className="font-mono tabular-nums">
-              {position.tickLower.toLocaleString()} → {position.tickUpper.toLocaleString()}
-            </p>
-          </div>
-          <div>
-            <span className="text-muted-foreground">Current Tick</span>
-            <p className="font-mono tabular-nums">
-              {position.currentTick?.toLocaleString() ?? "—"}
-            </p>
-          </div>
-          <div>
-            <span className="text-muted-foreground">Pool</span>
-            {position.poolAddress ? (
-              <a
-                href={`https://arbiscan.io/address/${position.poolAddress}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block font-mono text-indigo-400 hover:text-indigo-300 transition-colors"
-              >
-                {position.poolAddress.slice(0, 6)}...{position.poolAddress.slice(-4)}
-              </a>
-            ) : (
-              <p className="font-mono">—</p>
-            )}
-          </div>
-        </div>
+      {err && (
+        <Card>
+          <CardContent><p className="text-red-500 text-sm">ERRO: {err}</p></CardContent>
+        </Card>
+      )}
 
-        {/* Actions */}
-        <div className="flex gap-2 pt-1">
-          <Button
-            size="sm"
-            variant="outline"
-            className="text-xs"
-            disabled={isCollecting}
-            onClick={() => onCollect(position.tokenId)}
-          >
-            {isCollecting ? "Collecting..." : "Collect Fees"}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className="text-xs text-red-400 hover:text-red-300 border-red-500/30 hover:border-red-500/50"
-            disabled={isClosing}
-            onClick={() => onClose(position.tokenId, position.liquidity)}
-          >
-            {isClosing ? "Closing..." : "Close Position"}
-          </Button>
+      {summary && <SummaryHeader summary={summary} alerts={alerts} />}
+
+      {history.length > 0 && (
+        <EquityCurve points={history} period={period} onPeriod={setPeriod} />
+      )}
+
+      {positions.length > 0 && (
+        <>
+          <PositionsGrid positions={positions} />
+          <ChainProtocolHeatmap positions={positions} />
+        </>
+      )}
+
+      {alerts.length > 0 && <AlertsCard alerts={alerts} />}
+    </div>
+  );
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// Components
+// ──────────────────────────────────────────────────────────────────────
+
+function SummaryHeader({ summary, alerts }: { summary: PortfolioSummary; alerts: PortfolioAlert[] }) {
+  const critical = alerts.filter((a) => a.severity === "critical").length;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Total</CardTitle>
+        <CardDescription>Atualizado {new Date(summary.timestamp).toLocaleString()}</CardDescription>
+      </CardHeader>
+      <CardContent className="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <Metric label="Capital investido" value={`$${summary.capital_invested_usd.toFixed(2)}`} />
+        <Metric label="Valor atual" value={`$${summary.current_value_usd.toFixed(2)}`} accent />
+        <Metric label="P&L" value={`$${summary.total_pnl_usd.toFixed(2)}`}
+                accent={summary.total_pnl_usd >= 0 ? "emerald" : "red"} />
+        <Metric label="P&L %" value={`${summary.total_pnl_pct.toFixed(2)}%`}
+                accent={summary.total_pnl_pct >= 0 ? "emerald" : "red"} />
+        <Metric label="APR ponderado" value={`${(summary.net_apr_weighted * 100).toFixed(2)}%`} />
+      </CardContent>
+      <CardContent className="grid grid-cols-2 md:grid-cols-5 gap-4 border-t border-muted pt-4">
+        <Metric label="Positions" value={`${summary.position_count}`} small />
+        <Metric label="Healthy" value={`${summary.healthy_count}`} small accent="emerald" />
+        <Metric label="Warning" value={`${summary.warning_count}`} small accent="amber" />
+        <Metric label="Critical (24h)" value={`${critical}`} small accent="red" />
+        <Metric label="Unknown" value={`${summary.unknown_count}`} small />
+      </CardContent>
+    </Card>
+  );
+}
+
+function Metric({ label, value, accent, small }: {
+  label: string; value: string; accent?: boolean | "emerald" | "red" | "amber"; small?: boolean;
+}) {
+  const colorClass =
+    accent === "red" ? "text-red-400" :
+    accent === "emerald" ? "text-emerald-400" :
+    accent === "amber" ? "text-amber-400" :
+    accent ? "text-emerald-400" : "";
+  return (
+    <div>
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className={`${small ? "text-lg" : "text-2xl"} font-bold ${colorClass}`}>{value}</p>
+    </div>
+  );
+}
+
+function EquityCurve({ points, period, onPeriod }: {
+  points: EquityPoint[]; period: Period; onPeriod: (p: Period) => void;
+}) {
+  const periods: Period[] = ["24h", "7d", "30d", "365d"];
+  const values = points.map((p) => p.total_current_value_usd);
+  const min = Math.min(...values, 0);
+  const max = Math.max(...values, 1);
+  const range = max - min || 1;
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between">
+        <div>
+          <CardTitle>Equity curve</CardTitle>
+          <CardDescription>{points.length} pontos, agregação horária</CardDescription>
+        </div>
+        <div className="flex gap-1">
+          {periods.map((p) => (
+            <button key={p}
+                    className={`px-2 py-1 text-xs rounded ${p === period ? "bg-emerald-500 text-black" : "bg-muted"}`}
+                    onClick={() => onPeriod(p)}>{p}</button>
+          ))}
+        </div>
+      </CardHeader>
+      <CardContent>
+        <svg viewBox="0 0 800 200" className="w-full h-48">
+          {points.length > 1 && (
+            <polyline
+              fill="none" stroke="rgb(16, 185, 129)" strokeWidth="2"
+              points={points.map((p, i) => {
+                const x = (i / (points.length - 1)) * 800;
+                const y = 200 - ((p.total_current_value_usd - min) / range) * 200;
+                return `${x},${y}`;
+              }).join(" ")}
+            />
+          )}
+        </svg>
+        <div className="flex justify-between text-xs text-muted-foreground mt-2">
+          <span>{points[0] && new Date(points[0].timestamp).toLocaleDateString()}</span>
+          <span>min ${min.toFixed(2)} · max ${max.toFixed(2)}</span>
+          <span>{points[points.length - 1] && new Date(points[points.length - 1].timestamp).toLocaleDateString()}</span>
         </div>
       </CardContent>
     </Card>
   );
 }
 
-function PortfolioContent() {
-  const { address } = useAccount();
-  const { positions, isLoading, balance } = usePositions();
-  const { collect, isCollecting, isSuccess: collectSuccess, error: collectError, reset: resetCollect } = useCollectFees();
-  const { removeLiquidity, isRemoving, isSuccess: removeSuccess, error: removeError, reset: resetRemove } = useRemoveLiquidity();
-
-  useEffect(() => {
-    if (collectSuccess) { toast.success("Fees collected successfully!"); resetCollect(); }
-    if (collectError) { toast.error(collectError.message.slice(0, 120)); resetCollect(); }
-  }, [collectSuccess, collectError, resetCollect]);
-
-  useEffect(() => {
-    if (removeSuccess) { toast.success("Position closed successfully!"); resetRemove(); }
-    if (removeError) { toast.error(removeError.message.slice(0, 120)); resetRemove(); }
-  }, [removeSuccess, removeError, resetRemove]);
-
-  const inRangeCount = positions.filter((p) => p.inRange).length;
-
+function PositionsGrid({ positions }: { positions: Position[] }) {
+  const sorted = useMemo(() => [...positions].sort((a, b) => b.current_value_usd - a.current_value_usd), [positions]);
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold">Portfolio</h1>
-        <p className="text-muted-foreground text-sm mt-1">
-          Your Uniswap V3 LP positions on Arbitrum.
-          <span className="ml-2 text-xs text-muted-foreground/60">
-            {address?.slice(0, 6)}...{address?.slice(-4)}
-          </span>
-        </p>
-      </div>
-
-      {/* Summary Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 mb-6">
-        <Card className="border-border/50">
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground uppercase tracking-wider">
-              Positions
-            </p>
-            <p className="text-2xl font-bold tabular-nums mt-1">
-              {isLoading ? "..." : positions.length}
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="border-border/50">
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground uppercase tracking-wider">
-              In Range
-            </p>
-            <p className="text-2xl font-bold tabular-nums mt-1">
-              {isLoading ? "..." : `${inRangeCount}/${positions.length}`}
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="border-border/50">
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground uppercase tracking-wider">
-              NFTs Owned
-            </p>
-            <p className="text-2xl font-bold tabular-nums mt-1">
-              {isLoading ? "..." : balance}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Positions */}
-      {isLoading ? (
-        <div className="flex flex-col items-center justify-center h-48 gap-3">
-          <div className="flex gap-1">
-            {[0, 1, 2].map((i) => (
-              <div
-                key={i}
-                className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse"
-                style={{ animationDelay: `${i * 150}ms` }}
-              />
-            ))}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Reading positions from Arbitrum...
-          </p>
-        </div>
-      ) : positions.length === 0 ? (
-        <Card className="border-border/50">
-          <CardContent className="flex flex-col items-center justify-center h-48 gap-4">
-            <p className="text-muted-foreground">
-              {balance === 0
-                ? "No Uniswap V3 positions found for this wallet."
-                : "All positions are closed (zero liquidity)."}
-            </p>
-            <Link href="/dashboard">
-              <Button className="bg-indigo-600 hover:bg-indigo-700 text-white">
-                Create Your First Position
-              </Button>
-            </Link>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-4">
-          {positions.map((pos) => (
-            <PositionCard
-              key={pos.tokenId.toString()}
-              position={pos}
-              onCollect={collect}
-              onClose={removeLiquidity}
-              isCollecting={isCollecting}
-              isClosing={isRemoving}
-            />
-          ))}
-        </div>
-      )}
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {sorted.map((p) => <PositionCard key={p.position_id} pos={p} />)}
     </div>
   );
 }
 
-export default function PortfolioPage() {
+function PositionCard({ pos }: { pos: Position }) {
+  const pnlPositive = pos.unrealized_pnl_usd >= 0;
   return (
-    <WalletGuard>
-      <ErrorBoundary fallbackMessage="Portfolio encountered an error.">
-        <PortfolioContent />
-      </ErrorBoundary>
-    </WalletGuard>
+    <Card className={`border ${STATUS_COLOR[pos.status] || ""}`}>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm">{pos.label}</CardTitle>
+        <CardDescription className="text-xs">
+          {pos.protocol} · {pos.chain} · {pos.asset_symbol}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2 text-xs">
+        <div className="flex justify-between">
+          <span className="text-muted-foreground">Capital → Atual</span>
+          <span className="font-mono">
+            ${pos.principal_usd.toFixed(2)} → ${pos.current_value_usd.toFixed(2)}
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-muted-foreground">P&amp;L</span>
+          <span className={`font-mono font-semibold ${pnlPositive ? "text-emerald-400" : "text-red-400"}`}>
+            ${pos.unrealized_pnl_usd.toFixed(2)} ({pos.unrealized_pnl_pct.toFixed(2)}%)
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-muted-foreground">APR</span>
+          <span className="font-mono">{(pos.apy_current * 100).toFixed(2)}%</span>
+        </div>
+        <div className="flex justify-between items-center pt-2 border-t border-muted/30">
+          <span className={`text-xs px-2 py-0.5 rounded border ${STATUS_COLOR[pos.status]}`}>
+            {pos.status}
+          </span>
+          <span className="text-[10px] text-muted-foreground">
+            {new Date(pos.last_updated).toLocaleTimeString()}
+          </span>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ChainProtocolHeatmap({ positions }: { positions: Position[] }) {
+  const chains = useMemo(() => Array.from(new Set(positions.map((p) => p.chain))), [positions]);
+  const protocols = useMemo(() => Array.from(new Set(positions.map((p) => p.protocol))), [positions]);
+  const total = positions.reduce((acc, p) => acc + p.current_value_usd, 0);
+  const cellValue = (chain: string, proto: string) =>
+    positions.filter((p) => p.chain === chain && p.protocol === proto).reduce((acc, p) => acc + p.current_value_usd, 0);
+  const maxCell = Math.max(...chains.flatMap((c) => protocols.map((p) => cellValue(c, p))), 1);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Concentração chain × protocol</CardTitle>
+        <CardDescription>Valor atual em USD; intensidade = fração do total</CardDescription>
+      </CardHeader>
+      <CardContent className="overflow-x-auto">
+        <table className="text-xs">
+          <thead>
+            <tr>
+              <th className="px-2 py-1"></th>
+              {protocols.map((p) => <th key={p} className="px-3 py-1 text-left">{p}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {chains.map((c) => (
+              <tr key={c}>
+                <td className="pr-3 py-1 font-medium">{c}</td>
+                {protocols.map((p) => {
+                  const v = cellValue(c, p);
+                  const opacity = v > 0 ? 0.25 + 0.7 * (v / maxCell) : 0;
+                  return (
+                    <td key={p} className="px-3 py-1 text-center border border-muted/30"
+                        style={{ backgroundColor: v > 0 ? `rgba(16,185,129,${opacity})` : "transparent" }}>
+                      {v > 0 ? `$${v.toFixed(0)}` : "—"}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="text-xs text-muted-foreground mt-3">Total: ${total.toFixed(2)}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function AlertsCard({ alerts }: { alerts: PortfolioAlert[] }) {
+  return (
+    <Card>
+      <CardHeader><CardTitle>Alertas (últimas 24h)</CardTitle></CardHeader>
+      <CardContent>
+        <ul className="text-xs space-y-2">
+          {alerts.map((a, i) => (
+            <li key={i} className={`p-2 rounded border ${
+              a.severity === "critical"
+                ? "border-red-500/40 bg-red-500/10 text-red-200"
+                : "border-amber-500/40 bg-amber-500/10 text-amber-200"
+            }`}>
+              <div className="flex justify-between">
+                <strong>{a.kind}</strong>
+                <span className="text-[10px] opacity-70">
+                  {new Date(a.triggered_at).toLocaleString()}
+                </span>
+              </div>
+              <p>{a.message}</p>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
   );
 }
