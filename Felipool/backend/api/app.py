@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from routes.oracle import router as oracle_router
 from routes.prices import router as prices_router
 from routes.pools import router as pools_router
+from routes.portfolio import router as portfolio_router
 
 app = FastAPI(
     title="YieldOracle API",
@@ -29,6 +30,7 @@ app.add_middleware(
 app.include_router(oracle_router, prefix="/api/oracle", tags=["Oracle"])
 app.include_router(prices_router, prefix="/api/prices", tags=["Prices"])
 app.include_router(pools_router, prefix="/api/pools", tags=["Pools"])
+app.include_router(portfolio_router, prefix="/api/portfolio", tags=["Portfolio"])
 
 
 @app.get("/health")
