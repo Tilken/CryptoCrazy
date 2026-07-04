@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from routes.portfolio import router as portfolio_router
+from routes.simulate import router as simulate_router
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +60,7 @@ app.add_middleware(
 )
 
 app.include_router(portfolio_router, prefix="/api/portfolio", tags=["Portfolio"])
+app.include_router(simulate_router, prefix="/api/simulate", tags=["Simulator"])
 
 
 @app.get("/health")

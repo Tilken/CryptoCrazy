@@ -18,6 +18,12 @@ export function Navbar() {
           >
             Portfolio
           </Link>
+          <Link
+            href="/simulator"
+            className="hover:text-foreground transition-colors"
+          >
+            Simulator
+          </Link>
         </nav>
       </div>
     </header>
