@@ -33,7 +33,11 @@ def test_encode_convertToAssets_pads_shares():
 
 def test_encode_simple_no_args():
     assert encode_call_simple("decimals()") == "0x313ce567"
-    assert encode_call_simple("getTotalAmounts()") == "0xf2faa8b4"
+    # keccak256("getTotalAmounts()")[:4] — o selector antigo 0xf2faa8b4 estava ERRADO
+    assert encode_call_simple("getTotalAmounts()") == "0xc4a7761e"
+    assert encode_call_simple("token0()") == "0x0dfe1681"
+    assert encode_call_simple("token1()") == "0xd21220a7"
+    assert encode_call_simple("currentTick()") == "0x065e5360"
 
 
 # ───── decoding ─────
@@ -88,8 +92,38 @@ def test_status_warning_when_out_of_range():
     assert compute_status(pnl_pct=0.0, out_of_range=True) == PositionStatus.WARNING.value
 
 
-def test_status_expired_when_value_zero():
-    assert compute_status(pnl_pct=0.0, current_value_usd=0.0) == PositionStatus.EXPIRED.value
+def test_status_critical_when_value_near_zero():
+    # Valor ~zero com principal real = perda catastrófica, não "expirado"
+    assert compute_status(pnl_pct=-99.5, current_value_usd=0.0) == PositionStatus.CRITICAL.value
+
+
+def test_status_expired_only_when_flagged():
+    assert compute_status(pnl_pct=0.0, expired=True) == PositionStatus.EXPIRED.value
+
+
+def test_decode_int256_negative_tick():
+    from core.portfolio_tracker.base import decode_int256
+    # int24 -887272 sign-extended para 32 bytes
+    v = (-887272) & (2 ** 256 - 1)
+    assert decode_int256("0x" + hex(v)[2:].rjust(64, "0")) == -887272
+    assert decode_int256("0x" + hex(64780)[2:].rjust(64, "0")) == 64780
+
+
+def test_make_empty_state_never_reports_loss():
+    from core.portfolio_tracker.base import make_empty_state, is_untracked
+    from core.portfolio_tracker.positions_config import PositionConfig
+    cfg = PositionConfig(
+        position_id="x:1:y", protocol_kind="morpho_vault", chain_id=8453,
+        contract_address="0xabc", asset_symbol="USDC",
+        principal_usd=100.0, label="Test",
+    )
+    s = make_empty_state(cfg, "morpho_vault", "rpc_err:Timeout")
+    assert s.current_value_usd == 0.0
+    assert s.unrealized_pnl_usd == 0.0       # falha ≠ prejuízo
+    assert s.unrealized_pnl_pct == 0.0       # nunca -100%
+    assert s.status == PositionStatus.UNKNOWN.value
+    assert s.raw_data["untracked"] is True
+    assert is_untracked(s)
 
 
 # ───── dataclass ─────

@@ -5,9 +5,12 @@ contract addresses abaixo são públicos e verificáveis no explorer.
 """
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 from typing import Optional
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -20,7 +23,7 @@ class PositionConfig:
     asset_symbol: str
     principal_usd: float
     label: str
-    extra: dict = None          # campos protocolo-específico
+    extra: Optional[dict] = None  # campos protocolo-específico
 
 
 def _addr(x: str) -> str:
@@ -132,9 +135,14 @@ POSITIONS: list[PositionConfig] = [
     ),
 ]
 
-# Total esperado: $1000
+# Total esperado: ~$1000 (informativo — NÃO derruba a API se o Felipe
+# ajustar principals depois de aportes/saques)
 TOTAL_PRINCIPAL_USD = sum(p.principal_usd for p in POSITIONS)
-assert TOTAL_PRINCIPAL_USD == 1000.0, f"principal sum {TOTAL_PRINCIPAL_USD} != 1000"
+if abs(TOTAL_PRINCIPAL_USD - 1000.0) > 0.01:
+    logger.warning(
+        f"positions_config: soma dos principals = ${TOTAL_PRINCIPAL_USD:.2f} "
+        f"(esperado ~$1000) — verifique se é intencional"
+    )
 
 
 def get_wallet_address() -> Optional[str]:

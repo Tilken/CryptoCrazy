@@ -125,12 +125,16 @@ async def test_ondo_detects_appreciation():
         return _hex_uint(0)
     async def mock_price():
         return 1.10
+    async def mock_apy():
+        return None  # yields indisponível → fallback marcado
 
     with patch("core.portfolio_tracker.ondo_position.eth_call", side_effect=mock_eth_call):
-        pos = await detect_ondo_usdy_position(cfg, wallet="0xW", price_fn=mock_price)
+        pos = await detect_ondo_usdy_position(cfg, wallet="0xW", price_fn=mock_price,
+                                              apy_fn=mock_apy)
     assert pos.protocol == "ondo_usdy"
     assert pos.current_value_usd == pytest.approx(51.7, abs=0.01)
     assert pos.apy_current == USDY_APR_SNAPSHOT
+    assert pos.raw_data["apy_source"] == "fallback"
 
 
 @pytest.mark.asyncio
@@ -169,13 +173,23 @@ async def test_gamma_computes_lp_value():
     amt0_raw = int(0.001 * 1e8)
     amt1_raw = int(50.0 * 1e6)
 
+    def _hex_int(v: int) -> str:
+        return "0x" + hex(v & (2 ** 256 - 1))[2:].rjust(64, "0")
+
+    # range base: tick 60000..70000, tick atual 64780 (dentro do range)
     async def mock_eth_call(chain_id, to, data, **kw):
         if data.startswith("0x70a08231"):  # balanceOf
             return _hex_uint(shares)
         if data == "0x18160ddd":  # totalSupply
             return _hex_uint(total_supply)
-        if data == "0xf2faa8b4":  # getTotalAmounts
+        if data == "0xc4a7761e":  # getTotalAmounts (selector CORRETO)
             return _hex_uint_pair(amt0_raw, amt1_raw)
+        if data == "0xfa082743":  # baseLower
+            return _hex_int(60000)
+        if data == "0x888a9134":  # baseUpper
+            return _hex_int(70000)
+        if data == "0x065e5360":  # currentTick
+            return _hex_int(64780)
         return _hex_uint(0)
 
     async def mock_price(chain_id, addr):
@@ -190,12 +204,110 @@ async def test_gamma_computes_lp_value():
             cfg, wallet="0xW",
             price_fn=mock_price, apy_fn=mock_apy,
             token0_addr="0xcbtc", token1_addr="0xusdc",
+            token0_decimals=8, token1_decimals=6,
         )
     # user holds 10% of vault → 0.0001 cbBTC ($10) + 5 USDC ($5) = $15
     assert pos.current_value_usd == pytest.approx(15.0, abs=0.01)
     assert pos.apy_current == 0.124
+    assert pos.raw_data["apy_source"] == "live"
+    assert pos.raw_data["in_range"] is True
+    assert pos.raw_data["base_lower_tick"] == 60000
     # principal $200, current $15 → pnl_pct ≈ -92 % → CRITICAL
     assert pos.status == PositionStatus.CRITICAL.value
+
+
+@pytest.mark.asyncio
+async def test_gamma_out_of_range_flagged():
+    cfg = PositionConfig(
+        position_id="gamma_hypervisor:8453:cbbtc_usdc",
+        protocol_kind="gamma_hypervisor", chain_id=8453,
+        contract_address="0xHyp", asset_symbol="cbBTC-USDC",
+        principal_usd=200.0, label="Gamma cbBTC/USDC",
+    )
+
+    def _hex_int(v: int) -> str:
+        return "0x" + hex(v & (2 ** 256 - 1))[2:].rjust(64, "0")
+
+    async def mock_eth_call(chain_id, to, data, **kw):
+        if data.startswith("0x70a08231"):
+            return _hex_uint(1_000)
+        if data == "0x18160ddd":
+            return _hex_uint(10_000)
+        if data == "0xc4a7761e":
+            return _hex_uint_pair(int(0.02 * 1e8), int(500 * 1e6))
+        if data == "0xfa082743":  # baseLower
+            return _hex_int(60000)
+        if data == "0x888a9134":  # baseUpper
+            return _hex_int(65000)
+        if data == "0x065e5360":  # currentTick FORA do range
+            return _hex_int(72000)
+        return _hex_uint(0)
+
+    async def mock_price(chain_id, addr):
+        return 100_000.0 if "btc" in (addr or "").lower() else 1.0
+
+    async def mock_apy(addr):
+        return 0.10
+
+    with patch("core.portfolio_tracker.gamma_position.eth_call", side_effect=mock_eth_call):
+        pos = await detect_gamma_position(
+            cfg, wallet="0xW", price_fn=mock_price, apy_fn=mock_apy,
+            token0_addr="0xcbtc", token1_addr="0xusdc",
+            token0_decimals=8, token1_decimals=6,
+        )
+    assert pos.raw_data["in_range"] is False
+    # fora do range → no mínimo WARNING (pode ser CRITICAL se pnl for pior)
+    assert pos.status in (PositionStatus.WARNING.value, PositionStatus.CRITICAL.value)
+
+
+@pytest.mark.asyncio
+async def test_gamma_placeholder_address_untracked():
+    from core.portfolio_tracker.base import ZERO_ADDRESS
+    cfg = PositionConfig(
+        position_id="gamma_hypervisor:8453:cbbtc_usdc",
+        protocol_kind="gamma_hypervisor", chain_id=8453,
+        contract_address=ZERO_ADDRESS, asset_symbol="cbBTC-USDC",
+        principal_usd=200.0, label="Gamma",
+    )
+    pos = await detect_gamma_position(cfg, wallet="0xW")
+    assert pos.status == PositionStatus.UNKNOWN.value
+    assert pos.unrealized_pnl_pct == 0.0  # placeholder ≠ -100%
+    assert "placeholder" in pos.raw_data["reason"]
+
+
+@pytest.mark.asyncio
+async def test_gamma_price_failure_untracked_not_zero_valued():
+    """DeFiLlama fora → untracked, NUNCA valorar cbBTC a $0."""
+    cfg = PositionConfig(
+        position_id="gamma_hypervisor:8453:cbbtc_usdc",
+        protocol_kind="gamma_hypervisor", chain_id=8453,
+        contract_address="0xHyp", asset_symbol="cbBTC-USDC",
+        principal_usd=200.0, label="Gamma",
+    )
+    async def mock_eth_call(chain_id, to, data, **kw):
+        if data.startswith("0x70a08231"):
+            return _hex_uint(1_000)
+        if data == "0x18160ddd":
+            return _hex_uint(10_000)
+        if data == "0xc4a7761e":
+            return _hex_uint_pair(int(0.001 * 1e8), int(50 * 1e6))
+        return _hex_uint(0)
+
+    async def mock_price(chain_id, addr):
+        return None  # DeFiLlama caiu
+
+    async def mock_apy(addr):
+        return None
+
+    with patch("core.portfolio_tracker.gamma_position.eth_call", side_effect=mock_eth_call):
+        pos = await detect_gamma_position(
+            cfg, wallet="0xW", price_fn=mock_price, apy_fn=mock_apy,
+            token0_addr="0xcbtc", token1_addr="0xusdc",
+            token0_decimals=8, token1_decimals=6,
+        )
+    assert pos.status == PositionStatus.UNKNOWN.value
+    assert pos.unrealized_pnl_pct == 0.0
+    assert "price unavailable" in pos.raw_data["reason"]
 
 
 @pytest.mark.asyncio

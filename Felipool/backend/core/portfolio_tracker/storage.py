@@ -14,7 +14,19 @@ from core.portfolio_tracker.base import PositionState
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "portfolio_tracker.db"
+
+def _default_db_path() -> Path:
+    """DB fora do OneDrive — SQLite + sync de arquivo em uso corrompe.
+
+    %LOCALAPPDATA%\\Felipool\\portfolio_tracker.db no Windows; ~/.felipool
+    como fallback em outros SOs.
+    """
+    local = os.getenv("LOCALAPPDATA", "").strip()
+    base = Path(local) / "Felipool" if local else Path.home() / ".felipool"
+    return base / "portfolio_tracker.db"
+
+
+DEFAULT_DB_PATH = _default_db_path()
 
 
 def _db_path() -> Path:
@@ -26,8 +38,12 @@ def _db_path() -> Path:
 def get_conn(db_path: Optional[Path] = None) -> Iterator[sqlite3.Connection]:
     p = db_path or _db_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(p)
+    conn = sqlite3.connect(p, timeout=10)
     conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+    except sqlite3.Error:
+        pass
     try:
         yield conn
     finally:
@@ -68,11 +84,20 @@ def init_schema(db_path: Optional[Path] = None) -> None:
         c.commit()
 
 
-def save_snapshot(wallet: str, states: list[PositionState], db_path: Optional[Path] = None) -> int:
-    """Insere uma linha por position no snapshot. Retorna count."""
+def save_snapshot(
+    wallet: str, states: list[PositionState],
+    db_path: Optional[Path] = None,
+    timestamp: Optional[str] = None,
+) -> int:
+    """Insere uma linha por position no snapshot. Retorna count.
+
+    O timestamp da linha é o do CICLO (agora), não o last_updated do state —
+    garante que todas as linhas de um ciclo caem no mesmo bucket temporal.
+    """
     init_schema(db_path)
+    ts = timestamp or datetime.now(timezone.utc).isoformat()
     rows = [(
-        wallet, s.position_id, s.last_updated,
+        wallet, s.position_id, ts,
         s.current_value_usd, s.principal_usd,
         s.unrealized_pnl_usd, s.unrealized_pnl_pct,
         s.apy_current, s.status,
@@ -106,10 +131,14 @@ def get_latest_per_position(wallet: str, db_path: Optional[Path] = None) -> dict
 def get_equity_history(
     wallet: str, period_days: int = 30, db_path: Optional[Path] = None,
 ) -> list[dict]:
-    """Retorna timeline agregada wallet por timestamp distinct.
+    """Retorna timeline agregada wallet por hora.
 
     Resultado: [{timestamp, total_current_value, total_pnl_usd, total_pnl_pct}, ...].
-    Agrupamos por timestamp_round_hour pra evitar pontos quase-coincidentes.
+
+    Por (posição, hora) usamos APENAS a última linha — snapshots repetidos na
+    mesma hora (scheduler + botão manual) não podem somar $2000 num portfolio
+    de $1000. Linhas untracked (status unknown) ficam fora — falha de RPC
+    não é um mergulho na equity curve.
     """
     init_schema(db_path)
     cutoff = (datetime.now(timezone.utc) - timedelta(days=period_days)).isoformat()
@@ -118,7 +147,11 @@ def get_equity_history(
             "SELECT substr(timestamp,1,13) AS hour, "  # YYYY-MM-DDTHH
             "SUM(current_value_usd) AS total_value, "
             "SUM(principal_usd) AS total_principal "
-            "FROM snapshots WHERE wallet = ? AND timestamp >= ? "
+            "FROM snapshots WHERE id IN ("
+            "  SELECT MAX(id) FROM snapshots "
+            "  WHERE wallet = ? AND timestamp >= ? "
+            "  GROUP BY substr(timestamp,1,13), position_id"
+            ") AND status != 'unknown' "
             "GROUP BY hour ORDER BY hour ASC",
             (wallet, cutoff),
         )
@@ -166,3 +199,39 @@ def get_recent_alerts(
             (wallet, cutoff),
         )
         return [dict(r) for r in cur.fetchall()]
+
+
+def has_recent_alert(
+    wallet: str, position_id: str, kind: str, hours: int = 24,
+    db_path: Optional[Path] = None,
+) -> bool:
+    """Dedup: já existe alerta igual (wallet, position, kind) na janela?"""
+    init_schema(db_path)
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+    with get_conn(db_path) as c:
+        cur = c.execute(
+            "SELECT 1 FROM alerts WHERE wallet = ? AND position_id = ? "
+            "AND kind = ? AND triggered_at >= ? LIMIT 1",
+            (wallet, position_id, kind, cutoff),
+        )
+        return cur.fetchone() is not None
+
+
+def purge_old_snapshots(
+    retention_days: int = 90, db_path: Optional[Path] = None,
+) -> int:
+    """Remove snapshots e alertas mais velhos que retention_days.
+
+    A equity curve usa 365d no máximo se você quiser; default 90d cobre o
+    uso real (30d de curva + janela 24h de alertas) sem crescimento infinito.
+    """
+    init_schema(db_path)
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=retention_days)).isoformat()
+    with get_conn(db_path) as c:
+        cur = c.execute("DELETE FROM snapshots WHERE timestamp < ?", (cutoff,))
+        n = cur.rowcount
+        c.execute("DELETE FROM alerts WHERE triggered_at < ?", (cutoff,))
+        c.commit()
+    if n:
+        logger.info(f"purge_old_snapshots: {n} snapshots removidos (<{cutoff[:10]})")
+    return n

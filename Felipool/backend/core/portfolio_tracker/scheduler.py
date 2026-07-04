@@ -16,7 +16,7 @@ from core.portfolio_tracker.alerts import compute_alerts, format_alert_message_t
 from core.portfolio_tracker.positions_config import get_wallet_address
 from core.portfolio_tracker.storage import (
     save_snapshot, save_alert, get_latest_per_position,
-    get_conn, init_schema,
+    get_conn, init_schema, has_recent_alert, purge_old_snapshots,
 )
 
 logger = logging.getLogger(__name__)
@@ -24,6 +24,8 @@ logger = logging.getLogger(__name__)
 
 SNAPSHOT_INTERVAL_S = int(os.getenv("PORTFOLIO_SNAPSHOT_INTERVAL_S", "3600"))  # 1h default
 DAILY_SUMMARY_HOUR_UTC = int(os.getenv("PORTFOLIO_DAILY_HOUR_UTC", "11"))  # 8h Brasilia = 11h UTC
+RETENTION_DAYS = int(os.getenv("PORTFOLIO_RETENTION_DAYS", "400"))  # cobre curva 365d
+ALERT_DEDUP_HOURS = int(os.getenv("PORTFOLIO_ALERT_DEDUP_HOURS", "24"))
 
 
 async def _get_24h_ago_snapshot(wallet: str) -> dict[str, dict]:
@@ -59,18 +61,33 @@ async def run_snapshot_cycle(
     summary = compute_summary(wallet, states)
 
     alerts = compute_alerts(wallet, states, prev_by_id, prev_24h)
-    for a in alerts:
+    # Dedup: mesmo (position, kind) não re-dispara dentro da janela —
+    # sem isso, out_of_range/capital_drop spammaria a cada ciclo horário.
+    fresh_alerts = [
+        a for a in alerts
+        if not has_recent_alert(a.wallet, a.position_id, a.kind, hours=ALERT_DEDUP_HOURS)
+    ]
+    for a in fresh_alerts:
         save_alert(a.wallet, a.position_id, a.kind, a.severity, a.message, a.details)
 
-    if alerts and send_alert_fn:
+    if fresh_alerts and send_alert_fn:
         try:
-            msg = format_alert_message_telegram(alerts)
+            msg = format_alert_message_telegram(fresh_alerts)
             await send_alert_fn(msg, parse_mode="Markdown")
         except Exception as e:
             logger.warning(f"send_alert falhou: {e}")
 
-    logger.info(f"snapshot cycle wallet={wallet[:10]}... positions={len(states)} alerts={len(alerts)}")
-    return {"n_positions": len(states), "n_alerts": len(alerts), "summary": summary.to_dict()}
+    try:
+        purge_old_snapshots(retention_days=RETENTION_DAYS)
+    except Exception as e:
+        logger.warning(f"purge falhou (não-fatal): {e}")
+
+    logger.info(
+        f"snapshot cycle wallet={wallet[:10]}... positions={len(states)} "
+        f"alerts={len(fresh_alerts)} (deduped {len(alerts) - len(fresh_alerts)})"
+    )
+    return {"n_positions": len(states), "n_alerts": len(fresh_alerts),
+            "summary": summary.to_dict()}
 
 
 async def run_daily_summary(

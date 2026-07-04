@@ -129,12 +129,89 @@ async def test_pendle_spot_susde():
         return _hex_uint(0)
     async def mock_price():
         return 1.08  # sUSDe acumulou rendimento
+    async def mock_apy():
+        return None  # yields indisponível → fallback marcado
 
     with patch("core.portfolio_tracker.pendle_position.eth_call", side_effect=mock_eth_call):
-        pos = await detect_pendle_spot_position(cfg, "0xW", price_fn=mock_price)
+        pos = await detect_pendle_spot_position(cfg, "0xW", price_fn=mock_price, apy_fn=mock_apy)
     assert pos.protocol == "pendle_spot"
     assert pos.current_value_usd == pytest.approx(95 * 1.08, abs=0.01)
     assert pos.apy_current == 0.12
+    assert pos.raw_data["apy_source"] == "fallback"
+
+
+@pytest.mark.asyncio
+async def test_pendle_spot_price_failure_untracked():
+    """DeFiLlama caiu → untracked, nunca precificar sUSDe (~$1.18) a $1.00."""
+    cfg = PositionConfig(
+        position_id="pendle_spot:42161:susde", protocol_kind="pendle_spot",
+        chain_id=42161, contract_address="0xSUSDE", asset_symbol="sUSDe",
+        principal_usd=100.0, label="sUSDe spot",
+    )
+    bal_raw = int(95.0 * 1e18)
+    async def mock_eth_call(chain_id, to, data, **kw):
+        if data.startswith("0x70a08231"):
+            return _hex_uint(bal_raw)
+        if data == "0x313ce567":
+            return _hex_uint(18)
+        return _hex_uint(0)
+    async def mock_price():
+        return None
+    async def mock_apy():
+        return None
+
+    with patch("core.portfolio_tracker.pendle_position.eth_call", side_effect=mock_eth_call):
+        pos = await detect_pendle_spot_position(cfg, "0xW", price_fn=mock_price, apy_fn=mock_apy)
+    assert pos.status == PositionStatus.UNKNOWN.value
+    assert pos.unrealized_pnl_pct == 0.0
+    assert "price unavailable" in pos.raw_data["reason"]
+
+
+@pytest.mark.asyncio
+async def test_pendle_pt_maturity_passed_expired():
+    """Maturity vencida → EXPIRED com instrução de resgate, não 'posição sumiu'."""
+    cfg = PositionConfig(
+        position_id="pendle_pt:42161:old", protocol_kind="pendle_pt",
+        chain_id=42161, contract_address="0x0", asset_symbol="sUSDe",
+        principal_usd=150.0, label="PT-sUSDe vencido",
+        extra={"maturity_iso": "2026-01-01T00:00:00Z"},  # passado
+    )
+    async def mock_market(*a, **kw):
+        raise AssertionError("não deve consultar market pra maturity vencida")
+    pos = await detect_pendle_pt_position(cfg, "0xW", market_fn=mock_market)
+    assert pos.status == PositionStatus.EXPIRED.value
+    assert pos.unrealized_pnl_pct == 0.0
+    assert "resgatar" in pos.raw_data["reason"]
+
+
+@pytest.mark.asyncio
+async def test_pendle_pt_includes_maturity_metadata():
+    """days_to_maturity no raw_data alimenta o alerta maturity_near."""
+    from datetime import datetime, timezone, timedelta
+    future = (datetime.now(timezone.utc) + timedelta(days=10)).isoformat()
+    cfg = PositionConfig(
+        position_id="pendle_pt:42161:test", protocol_kind="pendle_pt",
+        chain_id=42161, contract_address="0x0", asset_symbol="sUSDe",
+        principal_usd=150.0, label="PT-sUSDe",
+        extra={"maturity_iso": future},
+    )
+    async def mock_market(*a, **kw):
+        return {"address": "0xMKT", "pt": "42161-0xPT",
+                "details": {"impliedApy": 0.18}, "expiry": future}
+    async def mock_price(chain_id, market_addr, want="pt"):
+        return 0.95
+    bal_raw = int(160.0 * 1e18)
+    async def mock_eth_call(chain_id, to, data, **kw):
+        if data.startswith("0x70a08231"):
+            return _hex_uint(bal_raw)
+        if data == "0x313ce567":
+            return _hex_uint(18)
+        return _hex_uint(0)
+
+    with patch("core.portfolio_tracker.pendle_position.eth_call", side_effect=mock_eth_call):
+        pos = await detect_pendle_pt_position(cfg, "0xW", market_fn=mock_market, price_fn=mock_price)
+    assert pos.raw_data["days_to_maturity"] == pytest.approx(10, abs=0.1)
+    assert pos.status == PositionStatus.HEALTHY.value
 
 
 # ──────────────────────────────────────────────────────────────────────

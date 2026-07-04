@@ -93,12 +93,22 @@ SELECTORS = {
     "convertToAssets(uint256)": "0x07a2d13a",
     "asset()": "0x38d52e0f",
     # Gamma Hypervisor
-    "getTotalAmounts()": "0xf2faa8b4",
+    "getTotalAmounts()": "0xc4a7761e",
+    "token0()": "0x0dfe1681",
+    "token1()": "0xd21220a7",
+    "baseLower()": "0xfa082743",
+    "baseUpper()": "0x888a9134",
+    "limitLower()": "0x51e87af7",
+    "limitUpper()": "0x0f35bcac",
+    "currentTick()": "0x065e5360",
+    "pool()": "0x16f0115b",
     # Generic price oracle
     "latestAnswer()": "0x50d25bcd",
     # ERC-20 totals / Morpho vault state
     "totalAssets()": "0x01e1d114",
 }
+
+ZERO_ADDRESS = "0x" + "0" * 40
 
 
 def _pad32(hex_str: str) -> str:
@@ -128,6 +138,14 @@ def decode_uint256(hex_result: str) -> int:
     if not hex_result or hex_result in ("0x", "0x0"):
         return 0
     return int(hex_result, 16)
+
+
+def decode_int256(hex_result: str) -> int:
+    """Decodifica int256 (two's complement) — usado para ticks (int24)."""
+    v = decode_uint256(hex_result)
+    if v >= 2 ** 255:
+        v -= 2 ** 256
+    return v
 
 
 def decode_uint256_pair(hex_result: str) -> tuple[int, int]:
@@ -226,10 +244,17 @@ def compute_status(
     apy_drop_pct: Optional[float] = None,
     current_value_usd: Optional[float] = None,
     out_of_range: bool = False,
+    expired: bool = False,
 ) -> str:
-    """Regra simples — converte sinais em PositionStatus."""
-    if current_value_usd is not None and current_value_usd < 1.0:
+    """Regra simples — converte sinais em PositionStatus.
+
+    EXPIRED só quando explicitamente sinalizado (ex.: PT após maturity).
+    Valor quase-zero com principal real é perda catastrófica → CRITICAL.
+    """
+    if expired:
         return PositionStatus.EXPIRED.value
+    if current_value_usd is not None and current_value_usd < 1.0:
+        return PositionStatus.CRITICAL.value
     if pnl_pct <= -5.0:
         return PositionStatus.CRITICAL.value
     if apy_drop_pct is not None and apy_drop_pct >= 30.0:
@@ -243,3 +268,97 @@ def compute_status(
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def make_empty_state(
+    cfg,
+    protocol: str,
+    reason: str,
+    apy: float = 0.0,
+    status: str = PositionStatus.UNKNOWN.value,
+) -> PositionState:
+    """Estado 'sem leitura' — NUNCA reporta como prejuízo.
+
+    P&L fica em 0 e `raw_data['untracked']=True` exclui a posição dos
+    totais do summary e das regras de alerta. Falha de API/RPC não pode
+    ser indistinguível de perda real de capital.
+    """
+    return PositionState(
+        position_id=cfg.position_id,
+        protocol=protocol,
+        chain=CHAIN_NAME_BY_ID.get(cfg.chain_id, str(cfg.chain_id)),
+        chain_id=cfg.chain_id,
+        asset_symbol=cfg.asset_symbol,
+        contract_address=cfg.contract_address,
+        principal_usd=cfg.principal_usd,
+        current_value_usd=0.0,
+        unrealized_pnl_usd=0.0,
+        unrealized_pnl_pct=0.0,
+        apy_current=apy,
+        status=status,
+        last_updated=now_iso(),
+        label=cfg.label,
+        raw_data={"reason": reason, "untracked": True, "apy_source": "fallback"},
+    )
+
+
+def is_untracked(state: PositionState) -> bool:
+    """Posição sem leitura confiável — fora dos totais e das regras de alerta."""
+    return bool(state.raw_data.get("untracked")) or state.status == PositionStatus.UNKNOWN.value
+
+
+# ---------------------------------------------------------------------------
+# Fetchers externos compartilhados (DeFiLlama)
+# ---------------------------------------------------------------------------
+
+DEFILLAMA_CHAIN_KEY = {1: "ethereum", 8453: "base", 42161: "arbitrum", 10: "optimism"}
+
+
+async def fetch_price_defillama(chain_id: int, address: str) -> Optional[float]:
+    """Preço USD via DeFiLlama coins. Retorna None em falha — NUNCA inventa $1.
+
+    O caller decide o que fazer sem preço (em geral: estado untracked).
+    """
+    chain_key = DEFILLAMA_CHAIN_KEY.get(chain_id, "ethereum")
+    url = f"https://coins.llama.fi/prices/current/{chain_key}:{address.lower()}"
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as s:
+            async with s.get(url) as r:
+                if r.status != 200:
+                    return None
+                body = await r.json()
+                for v in body.get("coins", {}).values():
+                    price = v.get("price")
+                    if price is not None and float(price) > 0:
+                        return float(price)
+    except Exception as e:
+        logger.debug(f"defillama price fetch falhou ({address}): {e}")
+    return None
+
+
+_yields_cache: dict[str, Any] = {"ts": 0.0, "data": None}
+_YIELDS_TTL_S = 600
+
+
+async def fetch_yields_pools() -> Optional[list[dict]]:
+    """Lista de pools do yields.llama.fi, cacheada 10 min (payload é ~MB).
+
+    Retorna None em falha (cache expirado e fetch falhou).
+    """
+    import time
+    now = time.monotonic()
+    if _yields_cache["data"] is not None and now - _yields_cache["ts"] < _YIELDS_TTL_S:
+        return _yields_cache["data"]
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20)) as s:
+            async with s.get("https://yields.llama.fi/pools") as r:
+                if r.status != 200:
+                    return _yields_cache["data"]
+                body = await r.json()
+        data = body.get("data") or []
+        _yields_cache["data"] = data
+        _yields_cache["ts"] = now
+        return data
+    except Exception as e:
+        logger.debug(f"defillama yields fetch falhou: {e}")
+        return _yields_cache["data"]
