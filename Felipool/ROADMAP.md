@@ -1,48 +1,55 @@
-# YieldOracle - Phased Roadmap
+# Felipool — Ferramenta Pessoal de Portfolio DeFi
 
-**Based on:** Next Steps & Risks Analysis (2026-02-15)
+**Decisão (jul/2026)**: Felipool é ferramenta PESSOAL read-only, não produto.
+O roadmap antigo do "YieldOracle" (mint Uniswap, wallet-connect, deploy público)
+foi aposentado e o código legado removido em 2026-07-04.
 
-**Progress:** Phase 8 completed 2026-02-15. To continue: Phase 9 (Fee Model), Phase 10 (Tests), Phase 11 (Production).
+## O que é hoje
 
----
+- **Backend** (`backend/`, FastAPI, porta 8001): tracker das 9 posições
+  (Pendle PT/YT/spot, Morpho, Hyperliquid HLP, Ondo USDY, Gamma LP, Revert),
+  snapshots SQLite, alertas com push Telegram, calculadora IL/hedge da LP
+  concentrada.
+- **Frontend** (`yield-oracle/`, Next.js, porta 3100): dashboard `/portfolio` —
+  summary, equity curve, cards por posição, painel Hedge & IL, alertas.
 
-## Phase 8 — Quick Wins & Robustness (DONE)
+## Setup (uma vez)
 
-| # | Task | Status | Impact |
-|---|------|--------|--------|
-| 8a | Slippage configurable in Configurator UI | Done | High |
-| 8b | Gas estimation in TransactionButton | Done | Medium |
-| 8c | TVL cache (5-min TTL) in backend pools.py | Done | Medium |
-| 8d | The Graph API key (optional, needs user key) | Deferred | Medium |
+```bash
+# backend/.env  (ou variáveis de ambiente)
+PERSONAL_PORTFOLIO_WALLET=0x...      # obrigatória
+TELEGRAM_BOT_TOKEN=...               # @BotFather
+TELEGRAM_CHAT_ID=...                 # seu chat
+# PORTFOLIO_TRACKER_DB=...           # default: %LOCALAPPDATA%\Felipool\ (fora do OneDrive!)
 
-## Phase 9 — Fee Model & Accuracy (Next)
+# rodar
+cd backend && .venv/Scripts/uvicorn api.app:app --port 8001   # scheduler embutido
+cd yield-oracle && npm run dev                                 # dashboard :3100
+```
 
-| # | Task | Status | Impact |
-|---|------|--------|--------|
-| 9a | Pipe real 24h volume into Monte Carlo | Pending | High |
-| 9b | Replace volatility proxy with feesUSD/tvlUSD | Pending | High |
-| 9c | wstETH dynamic ratio (Lido/on-chain) | Pending | Medium |
+**Sem uvicorn 24/7** (recomendado): agendar `backend/scripts/run_snapshot_once.py`
+no Windows Task Scheduler (horário) + `--daily` às 08:00 — instruções no
+docstring do script. Nesse caso rode o uvicorn com `PORTFOLIO_SCHEDULER=0`
+quando quiser abrir o dashboard.
 
-## Phase 10 — Testing & Testnet
+## Pendências que só o Felipe pode resolver
 
-| # | Task | Status | Impact |
-|---|------|--------|--------|
-| 10a | Backend tests (Monte Carlo, Uniswap math) | Pending | High |
-| 10b | Arbitrum Sepolia testnet mode | Pending | High |
-| 10c | Frontend hook tests (usePoolData, useMintPosition) | Pending | Medium |
+1. **Endereços placeholder** em `backend/core/portfolio_tracker/positions_config.py`:
+   - Gamma cbBTC/USDC hypervisor (Base) — posição fica "sem leitura" até preencher.
+   - Confirmar Morpho Gauntlet Prime e Revert Lend no explorer.
+   (Pendle PT/YT resolvem via API — placeholder ok.)
+2. **Criar o bot no @BotFather** e preencher TELEGRAM_* no `.env`.
+3. **Ajustar `principal_usd`** quando aportar/sacar (é a base do P&L).
 
-## Phase 11 — Production Readiness
+## Backlog curto (se/quando der vontade)
 
-| # | Task | Status | Impact |
-|---|------|--------|--------|
-| 11a | Error tracking (Sentry) | Pending | Medium |
-| 11b | Analytics / usage metrics | Pending | Low |
-| 11c | Deploy (Vercel + Railway/Fly.io) | Pending | High |
+- APY Morpho via GraphQL oficial (hoje: DeFiLlama yields, fallback 5%).
+- Funding rate Hyperliquid no card HLP (`predictedFundings`).
+- Alerta de depeg sUSDe/USDY.
+- Ler decimals do asset via `asset()` em vez de heurística USDC=6.
 
-## Phase 12 — Advanced Features
+## Histórico
 
-| # | Task | Status | Impact |
-|---|------|--------|--------|
-| 12a | Rebalance engine (out-of-range detection) | Pending | Medium |
-| 12b | Alerts (out-of-range, P&L) | Pending | Low |
-| 12c | Multi-position strategy (barbell, ladder) | Pending | Low |
+- `docs/RELATORIO_PORTFOLIO_TRACKER_20260525.md` — construção do tracker.
+- `docs/REVIEW_FELIPOOL_20260704.md` — review que originou a reforma atual.
+- `docs/REVIEW_FABLE5_HUB_DEFI_20260527.md` — review de topologia de branches/hub.

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
-import { Providers } from "@/config/providers";
 import { Navbar } from "@/components/layout/Navbar";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
@@ -16,9 +15,9 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "YieldOracle | Data-Driven Liquidity Provisioning",
+  title: "Felipool | Personal Portfolio",
   description:
-    "Non-custodial DeFi analytics. Monte Carlo simulations and Hurst exponent analysis for Uniswap V3 LP optimization on Arbitrum.",
+    "Ferramenta pessoal read-only de monitoramento de portfolio DeFi.",
 };
 
 export default function RootLayout({
@@ -31,11 +30,9 @@ export default function RootLayout({
       <body
         className={`${inter.variable} ${jetbrains.variable} antialiased bg-background text-foreground`}
       >
-        <Providers>
-          <Navbar />
-          {children}
-          <Toaster position="bottom-right" />
-        </Providers>
+        <Navbar />
+        {children}
+        <Toaster position="bottom-right" />
       </body>
     </html>
   );
