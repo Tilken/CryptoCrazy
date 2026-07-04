@@ -1,83 +1,128 @@
-"""
-Uniswap V3 concentrated liquidity math.
+"""Matemática Uniswap V3 para IL concentrado + hedge (ferramenta pessoal).
 
-Conversions between human-readable prices and tick space,
-plus token amount calculations for a given range.
+Todas as funções trabalham em unidades HUMANAS (preço = token1 por token0,
+ex.: USDC por cbBTC; quantidades em tokens inteiros). As fórmulas de
+liquidez V3 são consistentes sob qualquer convenção de unidade uniforme.
+
+Referência (whitepaper V3):
+    posição com range [Pa, Pb] e liquidez L, no preço P:
+      P <= Pa: amt0 = L*(√Pb-√Pa)/(√Pa·√Pb),  amt1 = 0
+      P >= Pb: amt0 = 0,                       amt1 = L*(√Pb-√Pa)
+      dentro:  amt0 = L*(√Pb-√P)/(√P·√Pb),     amt1 = L*(√P-√Pa)
 """
+from __future__ import annotations
 
 import math
-
-MIN_TICK = -887272
-MAX_TICK = 887272
+from dataclasses import dataclass
 
 
-def price_to_tick(price: float, decimals0: int, decimals1: int) -> int:
-    """Convert human-readable price (token1/token0) to Uniswap V3 tick."""
-    if price <= 0:
-        return MIN_TICK
-    adjusted = price * (10 ** (decimals0 - decimals1))
-    tick = math.floor(math.log(adjusted) / math.log(1.0001))
-    return max(MIN_TICK, min(MAX_TICK, tick))
+def lp_amounts(price: float, lower: float, upper: float, liquidity: float) -> tuple[float, float]:
+    """(amt0, amt1) de uma posição V3 com liquidez L no preço dado."""
+    if lower <= 0 or upper <= lower or liquidity <= 0:
+        return 0.0, 0.0
+    sa, sb = math.sqrt(lower), math.sqrt(upper)
+    sp = math.sqrt(max(price, 1e-18))
+    if sp <= sa:
+        return liquidity * (sb - sa) / (sa * sb), 0.0
+    if sp >= sb:
+        return 0.0, liquidity * (sb - sa)
+    return liquidity * (sb - sp) / (sp * sb), liquidity * (sp - sa)
 
 
-def tick_to_price(tick: int, decimals0: int, decimals1: int) -> float:
-    """Convert tick back to human-readable price."""
-    adjusted = 1.0001**tick
-    return adjusted / (10 ** (decimals0 - decimals1))
+def liquidity_from_amounts(price: float, lower: float, upper: float,
+                           amt0: float, amt1: float) -> float:
+    """Liquidez implícita de uma posição observada (amt0, amt1) no preço atual.
 
-
-def calculate_token_amounts(
-    lower_price: float,
-    upper_price: float,
-    current_price: float,
-    capital_usd: float,
-    token0_price_usd: float,
-    token1_price_usd: float,
-) -> dict:
+    Dentro do range usa o MENOR dos dois L implícitos (posição consistente);
+    fora do range só um lado carrega informação.
     """
-    Calculate required token amounts for concentrated LP position.
+    if lower <= 0 or upper <= lower:
+        return 0.0
+    sa, sb = math.sqrt(lower), math.sqrt(upper)
+    sp = math.sqrt(max(price, 1e-18))
+    if sp <= sa:
+        return amt0 * sa * sb / (sb - sa) if amt0 > 0 else 0.0
+    if sp >= sb:
+        return amt1 / (sb - sa) if amt1 > 0 else 0.0
+    candidates = []
+    if amt0 > 0 and sb > sp:
+        candidates.append(amt0 * sp * sb / (sb - sp))
+    if amt1 > 0 and sp > sa:
+        candidates.append(amt1 / (sp - sa))
+    return min(candidates) if candidates else 0.0
 
-    In Uniswap V3 concentrated liquidity:
-    - If current_price is within range: need both tokens
-    - If current_price < lower_price: 100% token1
-    - If current_price > upper_price: 100% token0
 
-    The ratio depends on where current_price sits within the range.
+def lp_value(price: float, lower: float, upper: float, liquidity: float) -> float:
+    """Valor da posição LP em unidades de token1 (USD se token1 ≈ USDC)."""
+    amt0, amt1 = lp_amounts(price, lower, upper, liquidity)
+    return amt0 * price + amt1
+
+
+def il_vs_hold(entry_price: float, current_price: float,
+               lower: float, upper: float) -> float:
+    """IL fracional (<= 0) de uma LP concentrada aberta em entry_price,
+    avaliada em current_price, vs segurar a composição de entrada.
+
+    Retorna lp_value/hold_value - 1 (ex.: -0.062 = -6.2%). Fees não inclusas.
     """
-    if current_price <= lower_price:
-        # All token1
-        amount0_usd = 0.0
-        amount1_usd = capital_usd
-    elif current_price >= upper_price:
-        # All token0
-        amount0_usd = capital_usd
-        amount1_usd = 0.0
-    else:
-        # Both tokens needed - ratio depends on position in range
-        # Using sqrt price math for V3
-        sqrt_lower = math.sqrt(lower_price)
-        sqrt_upper = math.sqrt(upper_price)
-        sqrt_current = math.sqrt(current_price)
+    L = 1.0  # escala cancela na razão
+    a0, a1 = lp_amounts(entry_price, lower, upper, L)
+    hold = a0 * current_price + a1
+    if hold <= 0:
+        return 0.0
+    lp = lp_value(current_price, lower, upper, L)
+    return lp / hold - 1.0
 
-        # Fraction going to token0 vs token1
-        # token0 portion ~ (sqrt_upper - sqrt_current) / (sqrt_upper - sqrt_lower)
-        # token1 portion ~ (sqrt_current - sqrt_lower) / (sqrt_upper - sqrt_lower)
-        range_width = sqrt_upper - sqrt_lower
-        if range_width < 1e-10:
-            amount0_usd = capital_usd * 0.5
-            amount1_usd = capital_usd * 0.5
-        else:
-            token0_fraction = (sqrt_upper - sqrt_current) / range_width
-            token1_fraction = (sqrt_current - sqrt_lower) / range_width
-            amount0_usd = capital_usd * token0_fraction
-            amount1_usd = capital_usd * token1_fraction
 
-    amount0 = amount0_usd / token0_price_usd if token0_price_usd > 0 else 0.0
-    amount1 = amount1_usd / token1_price_usd if token1_price_usd > 0 else 0.0
+@dataclass
+class IlProjectionPoint:
+    price_move_pct: float
+    price_usd: float
+    lp_value_usd: float
+    hold_value_usd: float
+    il_pct: float          # (lp/hold - 1) * 100
 
-    return {
-        "amount0": amount0,
-        "amount1": amount1,
-        "amount0_usd": amount0_usd,
-        "amount1_usd": amount1_usd,
-    }
+    def to_dict(self) -> dict:
+        return {
+            "price_move_pct": self.price_move_pct,
+            "price_usd": round(self.price_usd, 2),
+            "lp_value_usd": round(self.lp_value_usd, 2),
+            "hold_value_usd": round(self.hold_value_usd, 2),
+            "il_pct": round(self.il_pct, 2),
+        }
+
+
+DEFAULT_MOVES = (-30.0, -20.0, -10.0, 0.0, 10.0, 20.0, 30.0)
+
+
+def hedge_projection(
+    amt0: float, amt1: float,
+    current_price: float, lower: float, upper: float,
+    moves: tuple[float, ...] = DEFAULT_MOVES,
+) -> list[IlProjectionPoint]:
+    """Projeção de IL da posição ATUAL (amt0, amt1) para movimentos de preço.
+
+    "hold" = manter a composição atual sem LP; a diferença lp - hold é o IL
+    incremental a partir de agora (o que um hedge delta-neutro protegeria).
+
+    A liquidez é ancorada pelo VALOR total atual (lp == hold no movimento 0
+    por construção): a composição de um hypervisor Gamma (base + limit +
+    saldos ociosos) nunca é exatamente uma LP de range único, então usamos
+    o range base como forma da curva e o valor real como escala.
+    """
+    hold_now = amt0 * current_price + amt1
+    unit_value = lp_value(current_price, lower, upper, 1.0)
+    L = hold_now / unit_value if unit_value > 0 else 0.0
+    out: list[IlProjectionPoint] = []
+    for mv in moves:
+        p = current_price * (1 + mv / 100.0)
+        if p <= 0:
+            continue
+        hold = amt0 * p + amt1
+        lp = lp_value(p, lower, upper, L) if L > 0 else hold
+        il_pct = ((lp / hold - 1.0) * 100.0) if hold > 0 else 0.0
+        out.append(IlProjectionPoint(
+            price_move_pct=mv, price_usd=p,
+            lp_value_usd=lp, hold_value_usd=hold, il_pct=il_pct,
+        ))
+    return out

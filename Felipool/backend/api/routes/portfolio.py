@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
+import json
 import logging
 import re
 from typing import Optional
@@ -20,10 +21,12 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Query
 
 from core.portfolio_tracker.aggregator import scan_all_positions, compute_summary
+from core.portfolio_tracker.base import PositionState
 from core.portfolio_tracker.scheduler import run_snapshot_cycle
 from core.portfolio_tracker.storage import (
     get_equity_history, get_latest_per_position, get_recent_alerts,
 )
+from core.uniswap_math import hedge_projection
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -91,9 +94,103 @@ async def get_alerts(
     return {"wallet": w, "hours": hours, "alerts": get_recent_alerts(w, hours=hours)}
 
 
+def _parse_latest_states(latest_rows: dict[str, dict]) -> tuple[list[PositionState], Optional[str]]:
+    """Reconstrói PositionState do raw_json + timestamp do snapshot mais recente."""
+    states: list[PositionState] = []
+    newest: Optional[str] = None
+    for row in latest_rows.values():
+        ts = row.get("timestamp")
+        if ts and (newest is None or ts > newest):
+            newest = ts
+        try:
+            d = json.loads(row.get("raw_json") or "{}")
+            states.append(PositionState(**d))
+        except Exception:
+            logger.warning(f"latest: raw_json inválido pra {row.get('position_id')}")
+    return states, newest
+
+
 @router.get("/latest")
 async def get_latest_snapshot(wallet: str = Query(...)) -> dict:
-    """Último snapshot persistido (sem rescan). Útil pra UI rápida."""
+    """Último snapshot persistido (sem rescan) — carga instantânea da UI.
+
+    Retorna positions completos (parseados do snapshot) + summary computado
+    + timestamp do snapshot mais recente (null se nunca houve snapshot).
+    """
     w = _validate_wallet(wallet)
     latest = get_latest_per_position(w)
-    return {"wallet": w, "positions": list(latest.values())}
+    states, newest = _parse_latest_states(latest)
+    summary = compute_summary(w, states).to_dict() if states else None
+    return {
+        "wallet": w,
+        "timestamp": newest,
+        "positions": [s.to_dict() for s in states],
+        "summary": summary,
+    }
+
+
+@router.get("/hedge")
+async def get_hedge(wallet: str = Query(...)) -> dict:
+    """Delta + IL projetado + short sugerido pra posição LP concentrada (Gamma).
+
+    Usa o último snapshot persistido (rápido). `available=false` + `note`
+    quando não há dados suficientes (sem snapshot, sem range, etc.).
+    """
+    w = _validate_wallet(wallet)
+    latest = get_latest_per_position(w)
+    states, _ = _parse_latest_states(latest)
+
+    gamma = next((s for s in states if s.protocol == "gamma_hypervisor"), None)
+    base = {"position_id": gamma.position_id if gamma else "gamma_hypervisor",
+            "label": gamma.label if gamma else "Gamma LP", "available": False, "note": None}
+
+    if gamma is None:
+        base["note"] = "Nenhum snapshot da posição Gamma ainda — rode um snapshot primeiro."
+        return base
+
+    rd = gamma.raw_data or {}
+    if rd.get("untracked"):
+        base["note"] = f"Posição Gamma sem leitura: {rd.get('reason', '?')}"
+        return base
+
+    amt0 = float(rd.get("user_amt0") or 0)
+    amt1 = float(rd.get("user_amt1") or 0)
+    price0 = float(rd.get("price0") or 0)
+    lower = rd.get("base_lower_price")
+    upper = rd.get("base_upper_price")
+    current = rd.get("current_price") or price0
+
+    if price0 <= 0 or (amt0 <= 0 and amt1 <= 0):
+        base["note"] = "Snapshot Gamma sem composição/preço — refaça o snapshot."
+        return base
+
+    lp_val = amt0 * price0 + amt1 * float(rd.get("price1") or 1.0)
+    delta_notional = amt0 * price0
+
+    out = {
+        **base,
+        "available": True,
+        "current_price_usd": round(float(current), 2),
+        "in_range": rd.get("in_range"),
+        "base_lower_price": round(float(lower), 2) if lower else None,
+        "base_upper_price": round(float(upper), 2) if upper else None,
+        "token0_qty": amt0,
+        "token1_qty": amt1,
+        "lp_value_usd": round(lp_val, 2),
+        "hedge": {
+            "delta_qty_token0": amt0,
+            "delta_notional_usd": round(delta_notional, 2),
+            "suggested_short_qty": amt0,
+            "hedge_ratio_pct": round(delta_notional / lp_val * 100, 2) if lp_val > 0 else 0.0,
+        },
+        "il_projection": [],
+    }
+
+    if lower and upper and float(upper) > float(lower) > 0:
+        out["il_projection"] = [
+            p.to_dict() for p in hedge_projection(amt0, amt1, float(current), float(lower), float(upper))
+        ]
+    else:
+        out["note"] = "Range do hypervisor indisponível no snapshot — projeção de IL omitida."
+
+    return out
