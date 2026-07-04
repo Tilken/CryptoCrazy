@@ -1,6 +1,9 @@
-"""YieldOracle API - FastAPI Backend"""
+"""Felipool API — personal portfolio tracker backend."""
 
+import logging
+import os
 import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 # Add backend root to path so imports work
@@ -8,37 +11,62 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from routes.oracle import router as oracle_router
-from routes.prices import router as prices_router
-from routes.pools import router as pools_router
 from routes.portfolio import router as portfolio_router
 
+logger = logging.getLogger(__name__)
+
+_scheduler = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Snapshot horário + resumo diário + alertas Telegram, enquanto a API roda.
+
+    Desligável com PORTFOLIO_SCHEDULER=0 (ex.: quando o Windows Task Scheduler
+    já roda scripts/run_snapshot_once.py — o dedup de alertas torna a
+    coexistência inofensiva, mas não faz sentido rodar os dois).
+    """
+    global _scheduler
+    if os.getenv("PORTFOLIO_SCHEDULER", "1") != "0":
+        from core.portfolio_tracker.scheduler import PortfolioScheduler
+        from utils.telegram_sender import send_telegram, telegram_configured
+        send_fn = send_telegram if telegram_configured() else None
+        if send_fn is None:
+            logger.warning("TELEGRAM_BOT_TOKEN/CHAT_ID não configurados — alertas só no SQLite/dashboard")
+        _scheduler = PortfolioScheduler(send_alert_fn=send_fn)
+        _scheduler.start()
+    yield
+    if _scheduler is not None:
+        await _scheduler.stop()
+
+
 app = FastAPI(
-    title="YieldOracle API",
-    description="Uniswap V3 LP Position Oracle",
-    version="0.1.0",
+    title="Felipool API",
+    description="Personal DeFi portfolio tracker (read-only)",
+    version="0.2.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=[
+        "http://localhost:3000", "http://127.0.0.1:3000",
+        "http://localhost:3100", "http://127.0.0.1:3100",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-app.include_router(oracle_router, prefix="/api/oracle", tags=["Oracle"])
-app.include_router(prices_router, prefix="/api/prices", tags=["Prices"])
-app.include_router(pools_router, prefix="/api/pools", tags=["Pools"])
 app.include_router(portfolio_router, prefix="/api/portfolio", tags=["Portfolio"])
 
 
 @app.get("/health")
 async def health_check():
-    return {"status": "healthy", "version": "0.1.0", "service": "YieldOracle API"}
+    return {"status": "healthy", "version": "0.2.0", "service": "Felipool API"}
 
 
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("app:app", host="0.0.0.0", port=8001, reload=True)
+    uvicorn.run("app:app", host="127.0.0.1", port=8001, reload=True)
