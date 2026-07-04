@@ -438,11 +438,19 @@ function EquityCurve({ points, period, onPeriod, loading }: {
               <polyline
                 fill="none" stroke="rgb(16, 185, 129)" strokeWidth="2"
                 vectorEffect="non-scaling-stroke"
-                points={points.map((p, i) => {
-                  const x = (i / (points.length - 1)) * 800;
-                  const y = 200 - ((p.total_current_value_usd - lo) / range) * 200;
-                  return `${x},${y}`;
-                }).join(" ")}
+                points={(() => {
+                  // X proporcional ao TEMPO real — horas sem snapshot são
+                  // buracos que espaçamento por índice comprimiria em pixels.
+                  const t0 = new Date(points[0].timestamp).getTime();
+                  const tN = new Date(points[points.length - 1].timestamp).getTime();
+                  const span = tN - t0 || 1;
+                  return points.map((p, i) => {
+                    const t = new Date(p.timestamp).getTime();
+                    const x = Number.isFinite(t) ? ((t - t0) / span) * 800 : (i / (points.length - 1)) * 800;
+                    const y = 200 - ((p.total_current_value_usd - lo) / range) * 200;
+                    return `${x},${y}`;
+                  }).join(" ");
+                })()}
               />
             </svg>
             <div className="flex justify-between text-xs text-muted-foreground mt-2">
@@ -676,7 +684,8 @@ function HedgePanel({ hedge }: { hedge: HedgeResponse }) {
                     <td className="px-2 py-1 text-right">{formatUSD(row.price_usd)}</td>
                     <td className="px-2 py-1 text-right">{formatUSD(row.lp_value_usd)}</td>
                     <td className="px-2 py-1 text-right">{formatUSD(row.hold_value_usd)}</td>
-                    <td className={`px-2 py-1 text-right ${row.il_pct < -0.05 ? "text-red-400" : "text-emerald-400"}`}>
+                    {/* il_pct em pontos percentuais: vermelho a partir de -2% */}
+                    <td className={`px-2 py-1 text-right ${row.il_pct < -2 ? "text-red-400" : "text-emerald-400"}`}>
                       {row.il_pct.toFixed(2)}%
                     </td>
                   </tr>

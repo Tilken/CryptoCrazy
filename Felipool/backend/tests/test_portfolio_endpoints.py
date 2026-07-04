@@ -285,8 +285,8 @@ def test_storage_history_no_double_count_same_hour():
             db_path.unlink()
 
 
-def test_storage_history_excludes_unknown_rows():
-    """Linha unknown (falha de leitura) não vira mergulho na equity curve."""
+def test_storage_history_excludes_never_known_positions():
+    """Posição que nunca teve leitura fica fora (não soma $0 falso)."""
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = Path(f.name)
     try:
@@ -300,6 +300,33 @@ def test_storage_history_excludes_unknown_rows():
         assert len(hist) == 1
         assert hist[0]["total_current_value_usd"] == 105   # sem o $0 falso
         assert hist[0]["total_principal_usd"] == 100
+    finally:
+        if db_path.exists():
+            db_path.unlink()
+
+
+def test_storage_history_carries_forward_on_read_failure():
+    """RPC falha numa hora → usa último valor conhecido, não mergulho de -$200."""
+    from datetime import datetime, timezone, timedelta
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
+        db_path = Path(f.name)
+    try:
+        storage.init_schema(db_path)
+        t0 = datetime.now(timezone.utc) - timedelta(hours=2)
+        # hora 0: ambas com leitura ($105 + $200 = $305)
+        storage.save_snapshot("0xw", [
+            _mk_state(pos_id="a", principal=100, current=105),
+            _mk_state(pos_id="b", principal=200, current=200),
+        ], db_path=db_path, timestamp=t0.isoformat())
+        # hora 1: b falha (unknown, $0) — deve carregar os $200 anteriores
+        storage.save_snapshot("0xw", [
+            _mk_state(pos_id="a", principal=100, current=106),
+            _mk_state(pos_id="b", principal=200, current=0, status="unknown"),
+        ], db_path=db_path, timestamp=(t0 + timedelta(hours=1)).isoformat())
+        hist = storage.get_equity_history("0xw", period_days=30, db_path=db_path)
+        assert len(hist) == 2
+        assert hist[0]["total_current_value_usd"] == 305
+        assert hist[1]["total_current_value_usd"] == 306   # 106 + 200 carry, NÃO 106
     finally:
         if db_path.exists():
             db_path.unlink()

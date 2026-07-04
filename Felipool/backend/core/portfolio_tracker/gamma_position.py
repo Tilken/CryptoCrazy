@@ -142,7 +142,23 @@ async def detect_gamma_position(
     else:
         apy, apy_source = GAMMA_APY_FALLBACK, "fallback"
 
+    # Lado volátil: o token cujo preço USD está mais longe de $1. Em pools
+    # cbBTC/USDC na Base o USDC é token0 (ordenação por address!) — o delta
+    # do hedge e os preços de range exibidos devem seguir o VOLÁTIL, nunca
+    # assumir token0.
+    volatile_is_t0 = abs(price0 - 1.0) >= abs(price1 - 1.0)
+
     range_data = await _read_range_data(cfg.chain_id, cfg.contract_address, token0_decimals, token1_decimals)
+    if range_data and not volatile_is_t0:
+        # preço humano do tick = token1 por token0; se o volátil é token1,
+        # exibimos USD-por-volátil invertendo (e trocando lower/upper)
+        lo, up, cur = (range_data.get("base_lower_price"),
+                       range_data.get("base_upper_price"),
+                       range_data.get("current_price"))
+        if lo and up and cur:
+            range_data["base_lower_price"] = 1.0 / up
+            range_data["base_upper_price"] = 1.0 / lo
+            range_data["current_price"] = 1.0 / cur
     out_of_range = range_data.get("in_range") is False
 
     pnl_usd = current_value_usd - cfg.principal_usd
@@ -172,6 +188,11 @@ async def detect_gamma_position(
             "token0_addr": token0_addr, "token1_addr": token1_addr,
             "token0_decimals": token0_decimals, "token1_decimals": token1_decimals,
             "apy_source": apy_source,
+            "volatile_token": "token0" if volatile_is_t0 else "token1",
+            "volatile_qty": user_amt0 if volatile_is_t0 else user_amt1,
+            "volatile_price_usd": price0 if volatile_is_t0 else price1,
+            "stable_qty": user_amt1 if volatile_is_t0 else user_amt0,
+            "stable_price_usd": price1 if volatile_is_t0 else price0,
             **range_data,
         },
     )

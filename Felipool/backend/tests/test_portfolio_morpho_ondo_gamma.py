@@ -261,6 +261,63 @@ async def test_gamma_out_of_range_flagged():
 
 
 @pytest.mark.asyncio
+async def test_gamma_reversed_token_order_volatile_is_token1():
+    """Caso REAL da Base: USDC=token0, cbBTC=token1 (ordenação por address).
+    O lado volátil e os preços de range exibidos devem seguir o cbBTC."""
+    cfg = PositionConfig(
+        position_id="gamma_hypervisor:8453:cbbtc_usdc",
+        protocol_kind="gamma_hypervisor", chain_id=8453,
+        contract_address="0xHyp", asset_symbol="USDC-cbBTC",
+        principal_usd=200.0, label="LP USDC/cbBTC",
+    )
+
+    def _hex_int(v: int) -> str:
+        return "0x" + hex(v & (2 ** 256 - 1))[2:].rjust(64, "0")
+
+    # price humano do tick = token1 por token0 = cbBTC por USDC = 1/100000
+    # → tick = log(1e-5 * 10^(dec1-dec0))/log(1.0001)... aqui só validamos a
+    # ORIENTAÇÃO: lower_tick < upper_tick sempre; preços exibidos invertidos.
+    # tick p/ raw price r: r = 1.0001^t; humano = r*10^(dec0-dec1), dec0=6 dec1=8
+    # humano alvo 1/100000 = 1e-5 → r = 1e-5*10^2 = 1e-3 → t = ln(1e-3)/ln(1.0001) ≈ -69081
+    async def mock_eth_call(chain_id, to, data, **kw):
+        if data.startswith("0x70a08231"):
+            return _hex_uint(1_000)
+        if data == "0x18160ddd":
+            return _hex_uint(10_000)
+        if data == "0xc4a7761e":  # (amt0=USDC 6 dec, amt1=cbBTC 8 dec)
+            return _hex_uint_pair(int(500 * 1e6), int(0.02 * 1e8))
+        if data == "0xfa082743":  # baseLower (raw price menor = cbBTC mais caro)
+            return _hex_int(-71000)
+        if data == "0x888a9134":  # baseUpper
+            return _hex_int(-67000)
+        if data == "0x065e5360":  # currentTick dentro
+            return _hex_int(-69081)
+        return _hex_uint(0)
+
+    async def mock_price(chain_id, addr):
+        return 1.0 if "usdc" in (addr or "").lower() else 100_000.0
+
+    async def mock_apy(addr):
+        return 0.10
+
+    with patch("core.portfolio_tracker.gamma_position.eth_call", side_effect=mock_eth_call):
+        pos = await detect_gamma_position(
+            cfg, wallet="0xW", price_fn=mock_price, apy_fn=mock_apy,
+            token0_addr="0xusdc", token1_addr="0xcbtc",
+            token0_decimals=6, token1_decimals=8,
+        )
+    rd = pos.raw_data
+    assert rd["volatile_token"] == "token1"
+    assert rd["volatile_qty"] == pytest.approx(0.002)      # 10% de 0.02 cbBTC
+    assert rd["volatile_price_usd"] == 100_000.0
+    assert rd["stable_qty"] == pytest.approx(50.0)         # 10% de 500 USDC
+    # preços de range exibidos em USD-por-cbBTC (invertidos e reordenados)
+    assert rd["base_lower_price"] < rd["current_price"] < rd["base_upper_price"]
+    assert rd["current_price"] == pytest.approx(100_000.0, rel=0.01)
+    assert rd["in_range"] is True
+
+
+@pytest.mark.asyncio
 async def test_gamma_placeholder_address_untracked():
     from core.portfolio_tracker.base import ZERO_ADDRESS
     cfg = PositionConfig(

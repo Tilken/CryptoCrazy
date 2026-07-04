@@ -153,34 +153,41 @@ async def get_hedge(wallet: str = Query(...)) -> dict:
         base["note"] = f"Posição Gamma sem leitura: {rd.get('reason', '?')}"
         return base
 
-    amt0 = float(rd.get("user_amt0") or 0)
-    amt1 = float(rd.get("user_amt1") or 0)
-    price0 = float(rd.get("price0") or 0)
+    # Lado VOLÁTIL (nunca assumir token0: em pools cbBTC/USDC na Base o
+    # USDC é token0 por ordenação de address — shortar "token0" seria
+    # shortar USDC). Detector novo grava volatile_*; snapshots antigos
+    # caem no fallback token0.
+    vol_qty = float(rd.get("volatile_qty") or rd.get("user_amt0") or 0)
+    stable_qty = float(rd.get("stable_qty") or rd.get("user_amt1") or 0)
+    vol_price = float(rd.get("volatile_price_usd") or rd.get("price0") or 0)
+    stable_price = float(rd.get("stable_price_usd") or rd.get("price1") or 1.0)
     lower = rd.get("base_lower_price")
     upper = rd.get("base_upper_price")
-    current = rd.get("current_price") or price0
+    current = rd.get("current_price") or vol_price
 
-    if price0 <= 0 or (amt0 <= 0 and amt1 <= 0):
+    if vol_price <= 0 or (vol_qty <= 0 and stable_qty <= 0):
         base["note"] = "Snapshot Gamma sem composição/preço — refaça o snapshot."
         return base
 
-    lp_val = amt0 * price0 + amt1 * float(rd.get("price1") or 1.0)
-    delta_notional = amt0 * price0
+    lp_val = vol_qty * vol_price + stable_qty * stable_price
+    delta_notional = vol_qty * vol_price
 
     out = {
         **base,
         "available": True,
+        "volatile_token": rd.get("volatile_token", "token0"),
         "current_price_usd": round(float(current), 2),
         "in_range": rd.get("in_range"),
         "base_lower_price": round(float(lower), 2) if lower else None,
         "base_upper_price": round(float(upper), 2) if upper else None,
-        "token0_qty": amt0,
-        "token1_qty": amt1,
+        # token0_qty/token1_qty mantidos por compat de UI: 0 = volátil, 1 = stable
+        "token0_qty": vol_qty,
+        "token1_qty": stable_qty,
         "lp_value_usd": round(lp_val, 2),
         "hedge": {
-            "delta_qty_token0": amt0,
+            "delta_qty_token0": vol_qty,
             "delta_notional_usd": round(delta_notional, 2),
-            "suggested_short_qty": amt0,
+            "suggested_short_qty": vol_qty,
             "hedge_ratio_pct": round(delta_notional / lp_val * 100, 2) if lp_val > 0 else 0.0,
         },
         "il_projection": [],
@@ -188,7 +195,7 @@ async def get_hedge(wallet: str = Query(...)) -> dict:
 
     if lower and upper and float(upper) > float(lower) > 0:
         out["il_projection"] = [
-            p.to_dict() for p in hedge_projection(amt0, amt1, float(current), float(lower), float(upper))
+            p.to_dict() for p in hedge_projection(vol_qty, stable_qty, float(current), float(lower), float(upper))
         ]
     else:
         out["note"] = "Range do hypervisor indisponível no snapshot — projeção de IL omitida."

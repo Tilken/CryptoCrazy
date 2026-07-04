@@ -137,38 +137,57 @@ def get_equity_history(
 
     Por (posição, hora) usamos APENAS a última linha — snapshots repetidos na
     mesma hora (scheduler + botão manual) não podem somar $2000 num portfolio
-    de $1000. Linhas untracked (status unknown) ficam fora — falha de RPC
-    não é um mergulho na equity curve.
+    de $1000.
+
+    Linhas unknown (falha de leitura) usam CARRY-FORWARD do último valor
+    conhecido da posição — nem soma $0 (mergulho falso do tamanho da posição)
+    nem simplesmente some da soma. Posição que nunca teve leitura fica fora.
     """
     init_schema(db_path)
     cutoff = (datetime.now(timezone.utc) - timedelta(days=period_days)).isoformat()
     with get_conn(db_path) as c:
         cur = c.execute(
-            "SELECT substr(timestamp,1,13) AS hour, "  # YYYY-MM-DDTHH
-            "SUM(current_value_usd) AS total_value, "
-            "SUM(principal_usd) AS total_principal "
+            "SELECT substr(timestamp,1,13) AS hour, position_id, status, "
+            "current_value_usd, principal_usd "
             "FROM snapshots WHERE id IN ("
             "  SELECT MAX(id) FROM snapshots "
             "  WHERE wallet = ? AND timestamp >= ? "
             "  GROUP BY substr(timestamp,1,13), position_id"
-            ") AND status != 'unknown' "
-            "GROUP BY hour ORDER BY hour ASC",
+            ") ORDER BY hour ASC",
             (wallet, cutoff),
         )
-        out = []
-        for row in cur.fetchall():
-            principal = row["total_principal"] or 0
-            value = row["total_value"] or 0
-            pnl = value - principal
-            pnl_pct = (pnl / principal * 100) if principal > 0 else 0.0
-            out.append({
-                "timestamp": row["hour"] + ":00:00+00:00",
-                "total_current_value_usd": round(value, 4),
-                "total_principal_usd": round(principal, 4),
-                "total_pnl_usd": round(pnl, 4),
-                "total_pnl_pct": round(pnl_pct, 4),
-            })
-        return out
+        rows = cur.fetchall()
+
+    # agrupa por hora preservando ordem cronológica
+    by_hour: dict[str, list] = {}
+    for r in rows:
+        by_hour.setdefault(r["hour"], []).append(r)
+
+    last_known: dict[str, tuple[float, float]] = {}  # pos_id -> (value, principal)
+    out = []
+    for hour in sorted(by_hour):
+        value = 0.0
+        principal = 0.0
+        for r in by_hour[hour]:
+            pid = r["position_id"]
+            if r["status"] != "unknown":
+                last_known[pid] = (r["current_value_usd"] or 0.0, r["principal_usd"] or 0.0)
+            if pid in last_known:
+                v, p = last_known[pid]
+                value += v
+                principal += p
+        if principal <= 0 and value <= 0:
+            continue  # hora só com posições que nunca tiveram leitura
+        pnl = value - principal
+        pnl_pct = (pnl / principal * 100) if principal > 0 else 0.0
+        out.append({
+            "timestamp": hour + ":00:00+00:00",
+            "total_current_value_usd": round(value, 4),
+            "total_principal_usd": round(principal, 4),
+            "total_pnl_usd": round(pnl, 4),
+            "total_pnl_pct": round(pnl_pct, 4),
+        })
+    return out
 
 
 def save_alert(
