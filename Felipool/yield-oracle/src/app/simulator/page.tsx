@@ -325,7 +325,9 @@ function ControlsPanel({ meta, req, pairMeta, simulating, onPair, onUpdate, onUp
 }) {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const pools = pairMeta?.pools ?? [];
-  const windows = pairMeta?.windows ?? [];
+  const selectedPool = pools.find((p) => p.key === req.pool);
+  // Janelas são POR POOL (fee history varia: DeFiLlama ~12-18m, Meteora 90d)
+  const windows = selectedPool?.windows ?? pairMeta?.windows ?? [];
   const selectedWindow: WindowMeta | undefined = windows.find(
     (w) => w.key === req.window,
   );
@@ -360,7 +362,18 @@ function ControlsPanel({ meta, req, pairMeta, simulating, onPair, onUpdate, onUp
             </Select>
           </Field>
           <Field label="Pool">
-            <Select value={req.pool} onValueChange={(v) => onUpdate({ pool: v })}>
+            <Select
+              value={req.pool}
+              onValueChange={(v) => {
+                // trocar de pool revalida a janela (Meteora só tem 90d)
+                const pw = pools.find((p) => p.key === v)?.windows ?? [];
+                const windowOk = pw.some((w) => w.key === req.window);
+                onUpdate({
+                  pool: v,
+                  ...(pw.length > 0 && !windowOk ? { window: pw[0].key } : {}),
+                });
+              }}
+            >
               <SelectTrigger className="w-full">
                 <SelectValue placeholder="Pool" />
               </SelectTrigger>
@@ -370,6 +383,9 @@ function ControlsPanel({ meta, req, pairMeta, simulating, onPair, onUpdate, onUp
                 ))}
               </SelectContent>
             </Select>
+            {(selectedPool?.data_notes ?? []).map((n) => (
+              <p key={n} className="text-[11px] text-amber-400/90 mt-1">⚠ {n}</p>
+            ))}
           </Field>
         </div>
 

@@ -25,20 +25,34 @@ logger = logging.getLogger(__name__)
 CACHE_DIR = Path(__file__).resolve().parents[2] / "data" / "sim_cache"
 CACHE_TTL_S = int(os.getenv("SIM_CACHE_TTL_H", "24")) * 3600
 FETCH_DAYS = 730
+CACHE_SCHEMA = 2  # bump invalida caches antigos (v2: +model/model_params/chain/data_notes)
 
-# Registry de pares suportados. pool ids = DeFiLlama yields (verificados 2026-07-04).
+# Registry de pares suportados (ids verificados contra dados reais 2026-07-04).
+#
+# model: "univ3" = CL contínua tick-based — Uniswap v3/v4, Orca Whirlpools,
+#        Aerodrome Slipstream (mesma matemática, validada on-chain);
+#        "dlmm" = bins discretos Meteora (matemática própria em dlmm_math.py,
+#        validada contra pool real: round-trip bin<->preço 0.0000%).
+# fee_source: defillama (série longa apyBase) ou meteora (90d, fees/TVL_atual).
 PAIRS: dict[str, dict[str, Any]] = {
     "cbBTC/USDC": {
         "kline_symbol": "BTCUSDT",
         "hl_coin": "BTC",
         "pools": {
             "uniswap_v3_base": {
-                "label": "Uniswap v3 (Base, TVL ~$8M)",
-                "llama_id": "9c3c95ef-5e04-4c75-b7ec-6a59a9ea904b",
+                "label": "Uniswap v3 (Base, 0.05%, TVL ~$8M)",
+                "model": "univ3", "chain": "Base",
+                "fee_source": {"type": "defillama", "id": "9c3c95ef-5e04-4c75-b7ec-6a59a9ea904b"},
+            },
+            "uniswap_v4_base": {
+                "label": "Uniswap v4 (Base, 0.05%, TVL ~$3.8M) — slot0 validado on-chain",
+                "model": "univ3", "chain": "Base",
+                "fee_source": {"type": "defillama", "id": "4bf0004d-1ca1-4060-bbd3-b7095d3312a8"},
             },
             "aerodrome_base": {
                 "label": "Aerodrome Slipstream (Base, TVL ~$9M) — fees a verificar",
-                "llama_id": "ff82c362-dea1-4946-b3b1-92ebd5100b1e",
+                "model": "univ3", "chain": "Base",
+                "fee_source": {"type": "defillama", "id": "ff82c362-dea1-4946-b3b1-92ebd5100b1e"},
             },
         },
     },
@@ -48,11 +62,52 @@ PAIRS: dict[str, dict[str, Any]] = {
         "pools": {
             "uniswap_v3_base": {
                 "label": "Uniswap v3 (Base, TVL ~$98M)",
-                "llama_id": "b99bcdf5-1350-4269-981e-0e9b5cccb007",
+                "model": "univ3", "chain": "Base",
+                "fee_source": {"type": "defillama", "id": "b99bcdf5-1350-4269-981e-0e9b5cccb007"},
+            },
+            "uniswap_v4_base": {
+                "label": "Uniswap v4 (Base, 0.30%, TVL ~$3.2M) — slot0 validado on-chain",
+                "model": "univ3", "chain": "Base",
+                "fee_source": {"type": "defillama", "id": "642f316f-f3bf-414b-9536-122c688831e0"},
             },
             "aerodrome_base": {
                 "label": "Aerodrome Slipstream (Base, TVL ~$9M)",
-                "llama_id": "10137e20-efbc-4e15-a733-17ecb52c48e8",
+                "model": "univ3", "chain": "Base",
+                "fee_source": {"type": "defillama", "id": "10137e20-efbc-4e15-a733-17ecb52c48e8"},
+            },
+        },
+    },
+    "SOL/USDC": {
+        "kline_symbol": "SOLUSDT",
+        "hl_coin": "SOL",
+        "pools": {
+            "orca_solana": {
+                "label": "Orca Whirlpool (Solana, TVL ~$26M)",
+                "model": "univ3", "chain": "Solana",
+                "fee_source": {"type": "defillama", "id": "a5c85bc8-eb41-45c0-a520-d18d7529c0d8"},
+            },
+            "meteora_dlmm_solana": {
+                "label": "Meteora DLMM (Solana, bin 4bps, TVL ~$4.3M) — fees: só 90d",
+                "model": "dlmm", "chain": "Solana",
+                "model_params": {"bin_step_bps": 4},
+                "fee_source": {"type": "meteora",
+                               "address": "5rCf1DM8LjKTw4YqhnoLcngyZYeNnQqztScTogYHAS6"},
+            },
+        },
+    },
+    "WBTC/USDC": {
+        "kline_symbol": "BTCUSDT",
+        "hl_coin": "BTC",
+        "pools": {
+            "uniswap_v3_arbitrum": {
+                "label": "Uniswap v3 (Arbitrum, 0.05%, TVL ~$8.9M)",
+                "model": "univ3", "chain": "Arbitrum",
+                "fee_source": {"type": "defillama", "id": "7127db96-afba-4089-8c9d-daa93c116856"},
+            },
+            "uniswap_v3_ethereum": {
+                "label": "Uniswap v3 (Ethereum, 0.30%, TVL ~$27M) — gas mainnet: ajustar custos!",
+                "model": "univ3", "chain": "Ethereum",
+                "fee_source": {"type": "defillama", "id": "bbecbf69-a4f7-43e3-8b72-de180d106e2c"},
             },
         },
     },
@@ -116,6 +171,49 @@ async def _fetch_fee_series(s: aiohttp.ClientSession, llama_id: str) -> list[dic
             for d in (body.get("data") or [])]
 
 
+METEORA_DATAPI = "https://dlmm.datapi.meteora.ag"
+METEORA_MAX_HISTORY_DAYS = 90  # limite duro da API (validado: 180d+ -> HTTP 400)
+
+
+async def _fetch_meteora_fee_series(s: aiohttp.ClientSession, address: str) -> tuple[list[dict], dict]:
+    """Fee APR diário de um pool DLMM via datapi da Meteora.
+
+    LIMITAÇÕES REAIS (não escondemos): histórico máximo de 90 dias, e a API
+    não expõe TVL histórico — APR_t = fees_t / TVL_atual (aproximação que
+    distorce quando o TVL variou muito no período).
+    Retorna (series, meta) com meta = {tvl, bin_step_bps, notes}.
+    """
+    async with s.get(f"{METEORA_DATAPI}/pools/{address}") as r:
+        if r.status != 200:
+            raise RuntimeError(f"meteora pool detail HTTP {r.status}")
+        detail = await r.json()
+    tvl = float(detail.get("tvl") or 0)
+    bin_step = int((detail.get("pool_config") or {}).get("bin_step") or 0)
+    if tvl <= 0:
+        raise RuntimeError("meteora pool sem TVL")
+
+    end = int(time.time())
+    start = end - METEORA_MAX_HISTORY_DAYS * 86400
+    url = (f"{METEORA_DATAPI}/pools/{address}/volume/history"
+           f"?timeframe=24h&start_time={start}&end_time={end}")
+    async with s.get(url) as r:
+        if r.status != 200:
+            raise RuntimeError(f"meteora volume/history HTTP {r.status}")
+        hist = await r.json()
+
+    out = []
+    for row in hist.get("data") or []:
+        fees = float(row.get("fees") or 0)
+        apr_pct = fees / tvl * 365 * 100
+        out.append({"ts": row.get("timestamp_str", ""), "apyBase": apr_pct})
+    meta = {
+        "tvl": tvl, "bin_step_bps": bin_step,
+        "notes": (f"Fees Meteora: só {METEORA_MAX_HISTORY_DAYS}d de histórico; "
+                  f"APR = fees_dia/TVL_atual (${tvl:,.0f}) — TVL histórico indisponível."),
+    }
+    return out, meta
+
+
 def _cache_path(pair_key: str, pool_key: str) -> Path:
     safe = pair_key.replace("/", "-")
     return CACHE_DIR / f"{safe}__{pool_key}.json"
@@ -136,18 +234,31 @@ async def load_market(pair_key: str, pool_key: str, refresh: bool = False) -> di
     if not refresh and cp.exists():
         try:
             cached = json.loads(cp.read_text())
-            if time.time() - cached.get("fetched_at", 0) < CACHE_TTL_S:
+            if (cached.get("schema") == CACHE_SCHEMA
+                    and time.time() - cached.get("fetched_at", 0) < CACHE_TTL_S):
                 return cached
         except Exception:
             pass
 
-    llama_id = pair["pools"][pool_key]["llama_id"]
+    pool_cfg = pair["pools"][pool_key]
+    fee_source = pool_cfg["fee_source"]
+    data_notes: list[str] = []
+    model_params = dict(pool_cfg.get("model_params") or {})
+
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=90)) as s:
-        klines, funding, fees = await asyncio.gather(
+        klines, funding = await asyncio.gather(
             _fetch_klines(s, pair["kline_symbol"]),
             _fetch_hl_funding(s, pair["hl_coin"]),
-            _fetch_fee_series(s, llama_id),
         )
+        if fee_source["type"] == "meteora":
+            fees, met_meta = await _fetch_meteora_fee_series(s, fee_source["address"])
+            data_notes.append(met_meta["notes"])
+            if met_meta.get("bin_step_bps"):
+                model_params["bin_step_bps"] = met_meta["bin_step_bps"]
+            fee_src_label = f"meteora-datapi:{fee_source['address'][:8]}"
+        else:
+            fees = await _fetch_fee_series(s, fee_source["id"])
+            fee_src_label = f"defillama:{fee_source['id']}"
 
     funding_by_day: dict[str, float] = {}
     for f in funding:
@@ -166,12 +277,17 @@ async def load_market(pair_key: str, pool_key: str, refresh: bool = False) -> di
                            "funding": funding_by_day.get(d, 0.0)})
 
     out = {
+        "schema": CACHE_SCHEMA,
         "pair": pair_key, "pool": pool_key,
+        "model": pool_cfg.get("model", "univ3"),
+        "model_params": model_params,
+        "chain": pool_cfg.get("chain", ""),
+        "data_notes": data_notes,
         "fetched_at": time.time(),
         "fetched_at_iso": datetime.now(timezone.utc).isoformat(),
         "series": series,
         "sources": {"klines": pair["kline_symbol"], "funding": f"hyperliquid:{pair['hl_coin']}",
-                    "fees": f"defillama:{llama_id}"},
+                    "fees": fee_src_label},
     }
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cp.write_text(json.dumps(out))
@@ -199,6 +315,11 @@ def make_windows(series: list[dict]) -> list[dict]:
         return {"key": key, "label": label, "start": rows[0]["date"], "end": rows[-1]["date"],
                 "days": len(rows), "asset_move_pct": round(move, 1),
                 "fee_apr_mean_pct": round(fees, 1), "funding_ann_pct": round(fund, 2)}
+
+    if cut == 0:
+        # série curta (ex.: Meteora 90d): só "full", sem janelas duplicadas
+        w = _mk("full", f"Histórico disponível ({n}d)", series)
+        return [w] if w else []
 
     for w in (_mk("last_12m", "Últimos 12 meses", series[cut:]),
               _mk("prev_period", "Período anterior", series[:cut]),

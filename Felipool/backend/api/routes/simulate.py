@@ -74,17 +74,28 @@ def _downsample(curve: list[dict], max_pts: int = MAX_CURVE_POINTS) -> list[dict
 
 @router.get("/meta")
 async def get_meta() -> dict:
-    """Pares/pools/janelas disponíveis + defaults. Carrega dados (com cache)."""
+    """Pares/pools/janelas disponíveis + defaults. Carrega dados (com cache).
+
+    Janelas são POR POOL (fee history difere: DeFiLlama ~12-18m, Meteora 90d).
+    pairs[].windows mantido = janelas do primeiro pool (compat com a UI).
+    """
     pairs_out = []
     for pair_key, cfg in PAIRS.items():
-        pools = [{"key": k, "label": v["label"]} for k, v in cfg["pools"].items()]
-        windows = []
-        try:
-            market = await load_market(pair_key, pools[0]["key"])
-            windows = make_windows(market["series"])
-        except Exception as e:
-            logger.warning(f"meta: load {pair_key} falhou: {e}")
-        pairs_out.append({"key": pair_key, "pools": pools, "windows": windows})
+        pools = []
+        for k, v in cfg["pools"].items():
+            entry = {"key": k, "label": v["label"],
+                     "model": v.get("model", "univ3"), "chain": v.get("chain", "")}
+            try:
+                market = await load_market(pair_key, k)
+                entry["windows"] = make_windows(market["series"])
+                entry["data_notes"] = market.get("data_notes", [])
+            except Exception as e:
+                logger.warning(f"meta: load {pair_key}/{k} falhou: {e}")
+                entry["windows"] = []
+                entry["data_notes"] = [f"dados indisponíveis: {type(e).__name__}"]
+            pools.append(entry)
+        pairs_out.append({"key": pair_key, "pools": pools,
+                          "windows": pools[0].get("windows", []) if pools else []})
     return {
         "pairs": pairs_out,
         "defaults": SimRequest().model_dump(),
@@ -106,13 +117,24 @@ async def simulate(req: SimRequest) -> dict:
     if len(series_all) < 60:
         raise HTTPException(status_code=502, detail="série histórica insuficiente")
 
+    model = market.get("model", "univ3")
+    model_params = market.get("model_params") or {}
+
     windows = make_windows(series_all)
     win_meta = next((w for w in windows if w["key"] == req.window), None)
+    window_fallback = False
+    window_key = req.window
     if win_meta is None:
-        raise HTTPException(status_code=400,
-                            detail=f"janela inválida: {req.window} "
-                                   f"(opções: {[w['key'] for w in windows]})")
-    series = slice_window(series_all, req.window)
+        # janela indisponível pra este pool (ex.: Meteora só tem 90d) →
+        # cai pro histórico disponível e SINALIZA na resposta
+        win_meta = next((w for w in windows if w["key"] == "full"), None)
+        if win_meta is None:
+            raise HTTPException(status_code=400,
+                                detail=f"janela inválida: {req.window} "
+                                       f"(opções: {[w['key'] for w in windows]})")
+        window_key = "full"
+        window_fallback = True
+    series = slice_window(series_all, window_key)
 
     costs = CostParams(**req.costs.model_dump())
     ratio = (req.hedge_ratio_pct / 100.0) if req.hedge_enabled else 0.0
@@ -120,21 +142,23 @@ async def simulate(req: SimRequest) -> dict:
 
     # 1) resultado principal
     main = run_lp_hedge(req.capital_usd, req.range_width_pct / 100.0, series,
-                        costs, ratio, haircut)
+                        costs, ratio, haircut, model=model, model_params=model_params)
 
     # 2) cenários estáticos
     lp_usd = req.capital_usd * ((1 - costs.margin_frac) if ratio > 0 else 1.0)
     scenarios = scenario_table(lp_usd, series[-1]["close"],
-                               req.range_width_pct / 100.0, ratio)
+                               req.range_width_pct / 100.0, ratio,
+                               model=model, model_params=model_params)
 
     # 3) mesmo config em todas as janelas de regime + comparação de estratégias
     windows_out = []
     for w in windows:
         s = slice_window(series_all, w["key"])
         lp_only = run_lp_hedge(req.capital_usd, req.range_width_pct / 100.0, s,
-                               costs, 0.0, haircut)
+                               costs, 0.0, haircut, model=model, model_params=model_params)
         lp_hedge = run_lp_hedge(req.capital_usd, req.range_width_pct / 100.0, s,
-                                costs, ratio if ratio > 0 else 1.0, haircut)
+                                costs, ratio if ratio > 0 else 1.0, haircut,
+                                model=model, model_params=model_params)
         carry = run_carry(req.capital_usd, s, costs)
         windows_out.append({
             **w,
@@ -145,11 +169,11 @@ async def simulate(req: SimRequest) -> dict:
 
     # 4) breakeven de capital do config
     breakeven = breakeven_curve(req.range_width_pct / 100.0, series, costs,
-                                ratio, haircut)
+                                ratio, haircut, model=model, model_params=model_params)
 
     # 5) comparação detalhada na janela escolhida
     lp_only_w = run_lp_hedge(req.capital_usd, req.range_width_pct / 100.0, series,
-                             costs, 0.0, haircut)
+                             costs, 0.0, haircut, model=model, model_params=model_params)
     carry_w = run_carry(req.capital_usd, series, costs)
 
     return {
@@ -158,7 +182,10 @@ async def simulate(req: SimRequest) -> dict:
         "market": {
             "pair": req.pair, "pool": req.pool,
             "pool_label": PAIRS[req.pair]["pools"][req.pool]["label"],
+            "model": model, "chain": market.get("chain", ""),
             "window": win_meta,
+            "window_fallback": window_fallback,
+            "data_notes": market.get("data_notes", []),
             "data_fetched_at": market.get("fetched_at_iso"),
             "sources": market.get("sources"),
         },

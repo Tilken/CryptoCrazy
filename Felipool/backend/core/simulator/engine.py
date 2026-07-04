@@ -13,6 +13,45 @@ from dataclasses import dataclass, asdict, field
 from typing import Any, Optional
 
 from core.uniswap_math import lp_amounts, lp_value
+from core.simulator.dlmm_math import DlmmPosition
+
+
+class Univ3Position:
+    """Posição CL contínua (Uniswap v3/v4, Orca Whirlpools, Aerodrome
+    Slipstream — todos tick-based com a mesma matemática, validada on-chain)."""
+
+    def __init__(self, entry_price: float, lower: float, upper: float, value_usd: float):
+        self.lower, self.upper = lower, upper
+        unit = lp_value(entry_price, lower, upper, 1.0)
+        if unit <= 0:
+            raise ValueError("range inválido")
+        self.L = value_usd / unit
+
+    def in_range(self, price: float) -> bool:
+        return self.lower <= price <= self.upper
+
+    def value(self, price: float) -> float:
+        return lp_value(price, self.lower, self.upper, self.L)
+
+    def amt_base(self, price: float) -> float:
+        return lp_amounts(price, self.lower, self.upper, self.L)[0]
+
+    def rescale(self, price: float, new_value: float) -> None:
+        """Re-ancora o valor mantendo o range (saque parcial p/ margem)."""
+        unit = lp_value(price, self.lower, self.upper, 1.0)
+        self.L = new_value / unit if unit > 0 else 0.0
+
+
+def open_position(model: str, model_params: Optional[dict],
+                  price: float, range_width: float, value_usd: float):
+    """Factory: posição centrada em `price` com meia-largura range_width."""
+    lower, upper = price * (1 - range_width), price * (1 + range_width)
+    if model == "dlmm":
+        step = int((model_params or {}).get("bin_step_bps", 20))
+        return DlmmPosition.open(price, lower, upper, step, value_usd)
+    if model == "univ3":
+        return Univ3Position(price, lower, upper, value_usd)
+    raise ValueError(f"modelo de pool desconhecido: {model}")
 
 
 @dataclass
@@ -73,6 +112,8 @@ def run_lp_hedge(
     costs: Optional[CostParams] = None,
     hedge_ratio: float = 1.0,    # 0.0 = LP nua .. 1.0 = delta-neutro
     fee_haircut: float = 1.0,
+    model: str = "univ3",        # "univ3" (tick CL) | "dlmm" (bins Meteora)
+    model_params: Optional[dict] = None,
 ) -> SimResult:
     """Backtest diário de LP concentrada com hedge short parcial/total."""
     if not series or len(series) < 2:
@@ -93,10 +134,8 @@ def run_lp_hedge(
     entry_swap = lp_cash * 0.5 * (c.pool_fee_pct + c.slippage_pct) / 100.0
     lp_cash -= entry_swap + gas_usd
 
-    lower, upper = P * (1 - range_width), P * (1 + range_width)
-    L = lp_cash / lp_value(P, lower, upper, 1.0)
-    a0, _ = lp_amounts(P, lower, upper, L)
-    qty_s = hedge_ratio * a0
+    pos = open_position(model, model_params, P, range_width, lp_cash)
+    qty_s = hedge_ratio * pos.amt_base(P)
     perp_fees = qty_s * P * c.perp_fee_pct / 100.0
     margin -= perp_fees
 
@@ -108,8 +147,8 @@ def run_lp_hedge(
 
     for day in series:
         P_prev, P = P, day["close"]
-        lp_val = lp_value(P, lower, upper, L)
-        in_range = lower <= P <= upper
+        lp_val = pos.value(P)
+        in_range = pos.in_range(P)
 
         if in_range:
             fees_earned += lp_val * (day["fee_apr"] / 100.0) / 365.0 * fee_haircut
@@ -132,7 +171,7 @@ def run_lp_hedge(
                 lp_costs += cost
                 gas_usd += 2 * c.gas_per_tx_usd
                 margin += take
-                L = lp_val / lp_value(P, lower, upper, 1.0) if lp_val > 0 else 0.0
+                pos.rescale(P, max(lp_val, 0.0))
                 n_topups += 1
                 if margin < 0.05 * notion:
                     margin = max(0.0, margin)
@@ -144,10 +183,8 @@ def run_lp_hedge(
             lp_costs += cost
             gas_usd += 3 * c.gas_per_tx_usd
             lp_val -= cost + 3 * c.gas_per_tx_usd
-            lower, upper = P * (1 - range_width), P * (1 + range_width)
-            L = lp_val / lp_value(P, lower, upper, 1.0) if lp_val > 0 else 0.0
-            a0, _ = lp_amounts(P, lower, upper, L)
-            target = hedge_ratio * a0
+            pos = open_position(model, model_params, P, range_width, max(lp_val, 1e-9))
+            target = hedge_ratio * pos.amt_base(P)
             if hedged and not liquidated:
                 dn = abs(target - qty_s) * P
                 if dn >= c.min_order_usd:
@@ -159,8 +196,7 @@ def run_lp_hedge(
                     n_skipped += 1
             n_rebal += 1
         elif hedged and not liquidated:
-            a0_now, _ = lp_amounts(P, lower, upper, L)
-            target = hedge_ratio * a0_now
+            target = hedge_ratio * pos.amt_base(P)
             drift = abs(target - qty_s) * P
             ref = max(qty_s * P, 1e-9)
             if drift / ref > c.delta_drift_max_pct / 100.0:
@@ -257,12 +293,14 @@ def breakeven_curve(
     range_width: float, series: list[dict], costs: Optional[CostParams],
     hedge_ratio: float, fee_haircut: float = 1.0,
     capitals: tuple = BREAKEVEN_CAPITALS,
+    model: str = "univ3", model_params: Optional[dict] = None,
 ) -> dict:
     """Retorno líquido × capital com o MESMO config — mostra onde os custos
     fixos/granularidade comem o retorno, e se existe capital com retorno > 0."""
     points = []
     for cap in capitals:
-        r = run_lp_hedge(cap, range_width, series, costs, hedge_ratio, fee_haircut)
+        r = run_lp_hedge(cap, range_width, series, costs, hedge_ratio, fee_haircut,
+                         model=model, model_params=model_params)
         points.append({"capital": cap, "net_return_pct": r.net_return_pct,
                        "annualized_pct": r.annualized_pct})
     positive = [p for p in points if p["annualized_pct"] > 0]

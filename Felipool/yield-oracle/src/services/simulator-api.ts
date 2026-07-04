@@ -78,6 +78,13 @@ export interface SimulationRequest {
 export interface PoolMeta {
   key: string;
   label: string;
+  /** "univ3" (CL tick-based) ou "dlmm" (bins Meteora). */
+  model?: string;
+  chain?: string;
+  /** Janelas disponíveis PARA ESTE POOL (fee history varia por fonte). */
+  windows?: WindowMeta[];
+  /** Limitações de dados (ex.: Meteora 90d) — exibir ao usuário. */
+  data_notes?: string[];
 }
 
 export interface WindowMeta {

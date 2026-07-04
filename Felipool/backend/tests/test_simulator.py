@@ -223,7 +223,14 @@ def test_endpoint_simulate_hedge_off(client):
     assert res["perp_fees_usd"] == 0.0
 
 
-def test_endpoint_rejects_bad_window(client):
+def test_endpoint_unknown_window_falls_back_to_full():
+    """Janela indisponível pro pool (ex.: Meteora só 90d) → usa 'full' e
+    SINALIZA o fallback na resposta (nunca falha silenciosamente)."""
+    from fastapi import FastAPI
+    app = FastAPI()
+    app.include_router(router, prefix="/api/simulate")
+    client = TestClient(app)
+
     async def fake(*a, **kw):
         return _fake_market()
     with patch("routes.simulate.load_market", new=fake):
@@ -233,7 +240,10 @@ def test_endpoint_rejects_bad_window(client):
             "hedge_enabled": True, "hedge_ratio_pct": 100,
             "window": "inexistente",
         })
-    assert r.status_code == 400
+    assert r.status_code == 200
+    body = r.json()
+    assert body["market"]["window_fallback"] is True
+    assert body["market"]["window"]["key"] == "full"
 
 
 def test_endpoint_rejects_bad_inputs(client):
