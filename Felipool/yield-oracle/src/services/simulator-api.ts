@@ -202,6 +202,104 @@ export interface SimulationResponse {
 }
 
 // ────────────────────────────────────────────────────────────────────────
+// Tipos — estatística de range (POST /api/range-stats, block bootstrap)
+// ────────────────────────────────────────────────────────────────────────
+
+/**
+ * Request do /api/range-stats: mesmo shape do /api/simulate + horizonte e
+ * nº de caminhos do bootstrap. Chamada CARA (~2-6s) — disparar somente em
+ * clique explícito, nunca com debounce.
+ */
+export interface RangeStatsRequest extends SimulationRequest {
+  horizon_days: number;
+  n_paths: number;
+}
+
+/** Banda de confiança de uma métrica (percentis do bootstrap). */
+export interface Percentiles {
+  p10: number;
+  p50: number;
+  p90: number;
+}
+
+/** Estatística resumida onde só média e p90 importam (contagens/custos). */
+export interface MeanP90 {
+  mean: number;
+  p90: number;
+}
+
+export interface RangeStatsMarket {
+  pair: string;
+  pool: string;
+  pool_label: string;
+  model: string;
+  chain: string;
+  window: WindowMeta;
+  /** true quando a janela pedida não estava disponível e outra foi usada. */
+  window_fallback: boolean;
+  sample_days: number;
+  /** null quando a amostra é suficiente; string de aviso quando curta. */
+  low_sample_warning: string | null;
+  data_notes: string[];
+  data_fetched_at: string;
+}
+
+export interface RangeStatsMethod {
+  kind: string;
+  block_len_days: number;
+  n_paths: number;
+  horizon_days: number;
+  seed: number;
+  note: string;
+}
+
+/** Distribuição de resultados do range escolhido no painel. */
+export interface RangeStatsSelected {
+  width_pct: number;
+  time_in_range_pct: Percentiles;
+  /** % dos caminhos que saíram do range pelo menos 1 vez no horizonte. */
+  prob_exit_horizon_pct: number;
+  net_return_ann_pct: Percentiles;
+  fee_apr_captured_pct: Percentiles;
+  il_ann_pct: Percentiles;
+  rebalances: MeanP90;
+  rebalance_cost_usd: MeanP90;
+  /** > 0 → hedge degradado neste capital (ordens abaixo do mínimo). */
+  skipped_min_order_mean: number;
+}
+
+/** Um ponto da curva de trade-off (uma largura de range testada). */
+export interface TradeoffPoint {
+  width_pct: number;
+  net_return_ann_pct: Percentiles;
+  fee_apr_captured_p50_pct: number;
+  il_ann_p50_pct: number;
+  rebalance_cost_p50_usd: number;
+  time_in_range_p50_pct: number;
+  rebalances_mean: number;
+}
+
+/** Números-chave do range selecionado em cada janela histórica. */
+export interface RegimeStat {
+  key: string;
+  label: string;
+  asset_move_pct: number;
+  days: number;
+  net_return_ann_p50_pct: number;
+  time_in_range_p50_pct: number;
+  prob_exit_horizon_pct: number;
+}
+
+export interface RangeStatsResponse {
+  disclaimer: string;
+  market: RangeStatsMarket;
+  method: RangeStatsMethod;
+  selected: RangeStatsSelected;
+  tradeoff: TradeoffPoint[];
+  regimes: RegimeStat[];
+}
+
+// ────────────────────────────────────────────────────────────────────────
 // Endpoints
 // ────────────────────────────────────────────────────────────────────────
 
@@ -216,6 +314,22 @@ export function runSimulation(
   signal?: AbortSignal,
 ): Promise<SimulationResponse> {
   return apiFetch("/api/simulate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+    signal,
+  });
+}
+
+/**
+ * Estatística de range via block bootstrap — LENTO (~2-6s). Chamar somente
+ * em ação explícita do usuário (botão), nunca em debounce de input.
+ */
+export function fetchRangeStats(
+  req: RangeStatsRequest,
+  signal?: AbortSignal,
+): Promise<RangeStatsResponse> {
+  return apiFetch("/api/range-stats", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(req),

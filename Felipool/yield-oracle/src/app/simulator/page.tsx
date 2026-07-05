@@ -11,7 +11,7 @@
  * Qualquer mudança de input re-roda POST /api/simulate com debounce de
  * ~400ms; respostas obsoletas são canceladas via AbortController.
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/components/ui/card";
@@ -22,11 +22,13 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  fetchSimulatorMeta, runSimulation, isAbortError,
+  fetchSimulatorMeta, runSimulation, fetchRangeStats, isAbortError,
   type SimulatorMeta, type SimulationRequest, type SimulationCosts,
   type SimulationResponse, type SimulationResultCore, type ScenarioPoint,
   type EquityCurvePoint, type WindowComparison, type Breakeven,
   type StrategyComparison, type PairMeta, type WindowMeta,
+  type RangeStatsRequest, type RangeStatsResponse, type RangeStatsSelected,
+  type TradeoffPoint, type RegimeStat, type Percentiles,
 } from "@/services/simulator-api";
 import { formatUSD } from "@/utils/format";
 
@@ -242,6 +244,7 @@ export default function SimulatorPage() {
                 />
                 <BreakevenCard breakeven={sim.resp.breakeven} />
                 <ComparisonCard comparison={sim.resp.comparison} capital={sim.req.capital_usd} />
+                <RangeStatsCard req={req} asset={assetOf(req.pair)} />
                 <FooterCard resp={sim.resp} />
               </>
             )}
@@ -1265,7 +1268,579 @@ function CompRow({ label, value, color = "" }: {
 }
 
 // ──────────────────────────────────────────────────────────────────────
-// 8. Rodapé — disclaimer + fontes
+// 8. Estatística de Range (block bootstrap — POST /api/range-stats)
+// ──────────────────────────────────────────────────────────────────────
+
+const HORIZON_OPTIONS = [30, 60, 90, 180] as const;
+const N_PATHS_OPTIONS = [100, 200, 500] as const;
+
+/** Resultado do range-stats junto ao request exato que o produziu. */
+interface RangeStatsState {
+  req: RangeStatsRequest;
+  resp: RangeStatsResponse;
+}
+
+/** Monta o request do bootstrap a partir do config atual do painel. */
+function buildRangeStatsRequest(
+  req: SimulationRequest,
+  horizonDays: number,
+  nPaths: number,
+): RangeStatsRequest {
+  return {
+    pair: req.pair,
+    pool: req.pool,
+    window: req.window,
+    capital_usd: req.capital_usd,
+    range_width_pct: req.range_width_pct,
+    hedge_enabled: req.hedge_enabled,
+    hedge_ratio_pct: req.hedge_ratio_pct,
+    fee_haircut_pct: req.fee_haircut_pct,
+    horizon_days: horizonDays,
+    n_paths: nPaths,
+    costs: { ...req.costs },
+  };
+}
+
+function RangeStatsCard({ req, asset }: {
+  req: SimulationRequest;
+  asset: string;
+}) {
+  const [horizonDays, setHorizonDays] = useState<number>(90);
+  const [nPaths, setNPaths] = useState<number>(200);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [stats, setStats] = useState<RangeStatsState | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  // Cancela chamada em voo ao desmontar.
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const candidate = buildRangeStatsRequest(req, horizonDays, nPaths);
+  // Config mudou depois do cálculo? (comparação estrutural do request)
+  const stale =
+    stats !== null && JSON.stringify(candidate) !== JSON.stringify(stats.req);
+
+  const run = (): void => {
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    const body = buildRangeStatsRequest(req, horizonDays, nPaths);
+    setLoading(true);
+    setError(null);
+    fetchRangeStats(body, ctrl.signal)
+      .then((resp) => {
+        setStats({ req: body, resp });
+      })
+      .catch((e) => {
+        if (!isAbortError(e)) setError(errMsg(e));
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setLoading(false);
+      });
+  };
+
+  const resp = stats?.resp ?? null;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Estatística de Range</CardTitle>
+        <CardDescription>
+          Distribuição de resultados por largura de range via block bootstrap
+          sobre os dados históricos reais — bandas p10–p90, não um número
+          único. Nada aqui é recomendação: você vê a curva e decide.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        {/* Controles próprios + botão explícito (cálculo caro, sem debounce) */}
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <p className="text-[11px] text-muted-foreground mb-1">Horizonte</p>
+            <Select
+              value={String(horizonDays)}
+              onValueChange={(v) => setHorizonDays(Number(v))}
+            >
+              <SelectTrigger className="w-28">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {HORIZON_OPTIONS.map((d) => (
+                  <SelectItem key={d} value={String(d)}>{d} dias</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <p className="text-[11px] text-muted-foreground mb-1">Caminhos</p>
+            <Select
+              value={String(nPaths)}
+              onValueChange={(v) => setNPaths(Number(v))}
+            >
+              <SelectTrigger className="w-24">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {N_PATHS_OPTIONS.map((n) => (
+                  <SelectItem key={n} value={String(n)}>{n}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <button
+            className="px-3 py-2 text-xs font-medium rounded bg-emerald-500 text-black hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2 transition-colors"
+            disabled={loading}
+            onClick={run}
+          >
+            {loading ? (
+              <>
+                <Spinner /> Calculando…
+              </>
+            ) : (
+              "Calcular estatísticas (~5s)"
+            )}
+          </button>
+          {stale && !loading && (
+            <span className="text-[11px] text-amber-400/90">
+              ⚠ config mudou — recalcule
+            </span>
+          )}
+        </div>
+
+        {error && (
+          <p className="text-red-400 text-sm">ERRO: {error}</p>
+        )}
+
+        {!resp && !error && !loading && (
+          <p className="text-xs text-muted-foreground">
+            Usa o config atual do painel (par, pool, janela, capital, range,
+            hedge e custos). O cálculo re-simula {nPaths} caminhos
+            bootstrapped pela engine completa — por isso é sob demanda.
+          </p>
+        )}
+
+        {resp && (
+          <div className={`space-y-5 ${stale ? "opacity-70" : ""}`}>
+            {resp.market.low_sample_warning !== null && (
+              <div className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-300">
+                ⚠ {resp.market.low_sample_warning}
+              </div>
+            )}
+            {resp.market.window_fallback && (
+              <p className="text-[11px] text-amber-400/90">
+                ⚠ Janela pedida indisponível para este pool — estatísticas
+                calculadas sobre &quot;{resp.market.window.label}&quot;.
+              </p>
+            )}
+
+            <TradeoffChart
+              tradeoff={resp.tradeoff}
+              selectedWidth={stats !== null ? stats.req.range_width_pct : 0}
+            />
+
+            <SelectedRangeStats
+              selected={resp.selected}
+              horizonDays={resp.method.horizon_days}
+            />
+
+            <RegimeStatsTable
+              regimes={resp.regimes}
+              selectedKey={stats !== null ? stats.req.window : ""}
+              asset={asset}
+            />
+
+            <MethodBox resp={resp} />
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ── 8a. Curva de trade-off (gráfico central) ──────────────────────────
+
+function TradeoffChart({ tradeoff, selectedWidth }: {
+  tradeoff: TradeoffPoint[];
+  selectedWidth: number;
+}) {
+  const chart = useMemo(() => {
+    if (tradeoff.length < 2) return null;
+    const pts = [...tradeoff].sort((a, b) => a.width_pct - b.width_pct);
+    const wMin = pts[0].width_pct;
+    const wMax = pts[pts.length - 1].width_pct;
+    const wSpan = wMax - wMin || 1;
+
+    const ys = pts.flatMap((p) => [
+      p.net_return_ann_pct.p10,
+      p.net_return_ann_pct.p90,
+      p.fee_apr_captured_p50_pct,
+      p.il_ann_p50_pct,
+    ]);
+    const lo = Math.min(0, ...ys);
+    const hi = Math.max(0, ...ys);
+    const pad = Math.max((hi - lo) * 0.08, 1);
+    const yLo = lo - pad;
+    const yHi = hi + pad;
+    const yRange = yHi - yLo || 1;
+
+    const W = 800;
+    const H = 260;
+    const x = (w: number): number => ((w - wMin) / wSpan) * W;
+    const y = (v: number): number => H - ((v - yLo) / yRange) * H;
+
+    // Banda p10–p90 do retorno líquido (polígono fechado).
+    const bandPts = [
+      ...pts.map((p) => `${x(p.width_pct)},${y(p.net_return_ann_pct.p90)}`),
+      ...[...pts].reverse().map(
+        (p) => `${x(p.width_pct)},${y(p.net_return_ann_pct.p10)}`,
+      ),
+    ].join(" ");
+    const p50Pts = pts
+      .map((p) => `${x(p.width_pct)},${y(p.net_return_ann_pct.p50)}`)
+      .join(" ");
+    const feePts = pts
+      .map((p) => `${x(p.width_pct)},${y(p.fee_apr_captured_p50_pct)}`)
+      .join(" ");
+    const ilPts = pts
+      .map((p) => `${x(p.width_pct)},${y(p.il_ann_p50_pct)}`)
+      .join(" ");
+
+    const zeroY = y(0);
+    const selX =
+      selectedWidth >= wMin && selectedWidth <= wMax ? x(selectedWidth) : null;
+    const xLabels = pts.map((p) => ({
+      w: p.width_pct,
+      leftPct: (x(p.width_pct) / W) * 100,
+    }));
+    return {
+      bandPts, p50Pts, feePts, ilPts, zeroY, selX, xLabels,
+      yLo, yHi, zeroTopPct: (zeroY / H) * 100, W, H,
+    };
+  }, [tradeoff, selectedWidth]);
+
+  return (
+    <div>
+      <p className="text-sm font-semibold mb-0.5">
+        Trade-off: largura do range × resultado
+      </p>
+      <p className="text-xs text-muted-foreground mb-3">
+        <span className="inline-flex items-center gap-1.5 mr-3">
+          <span
+            className="inline-block w-4 h-2 rounded-sm"
+            style={{ backgroundColor: "rgba(16, 185, 129, 0.18)" }}
+          />
+          retorno líq. p10–p90
+        </span>
+        <span className="inline-flex items-center gap-1.5 mr-3">
+          <span className="inline-block w-4 h-0.5" style={{ backgroundColor: GREEN }} />
+          retorno líq. p50 (verde &gt;0, vermelho &lt;0)
+        </span>
+        <span className="inline-flex items-center gap-1.5 mr-3">
+          <span className="inline-block w-4 h-0.5" style={{ backgroundColor: BLUE }} />
+          fee capture p50
+        </span>
+        <span className="inline-flex items-center gap-1.5 mr-3">
+          <span className="inline-block w-4 border-t border-dashed" style={{ borderColor: RED }} />
+          IL p50
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block w-0.5 h-3" style={{ backgroundColor: AMBER }} />
+          largura selecionada (±{selectedWidth}%)
+        </span>
+      </p>
+
+      {!chart ? (
+        <p className="text-sm text-muted-foreground py-6 text-center">
+          Curva de trade-off insuficiente para desenhar (menos de 2 larguras).
+        </p>
+      ) : (
+        <>
+          <div className="relative">
+            <svg
+              viewBox={`0 0 ${chart.W} ${chart.H}`}
+              className="w-full h-64"
+              preserveAspectRatio="none"
+            >
+              <defs>
+                {/* p50 verde acima de zero, vermelho abaixo — sem maquiagem */}
+                <clipPath id="rs-above-zero">
+                  <rect x="0" y="0" width={chart.W} height={Math.max(chart.zeroY, 0)} />
+                </clipPath>
+                <clipPath id="rs-below-zero">
+                  <rect
+                    x="0"
+                    y={chart.zeroY}
+                    width={chart.W}
+                    height={Math.max(chart.H - chart.zeroY, 0)}
+                  />
+                </clipPath>
+              </defs>
+
+              {/* linha de zero */}
+              <line
+                x1="0" y1={chart.zeroY} x2={chart.W} y2={chart.zeroY}
+                stroke="rgba(148,163,184,0.35)" strokeWidth="1"
+                vectorEffect="non-scaling-stroke"
+              />
+
+              {/* banda p10–p90 do retorno líquido */}
+              <polygon points={chart.bandPts} fill={GREEN} fillOpacity="0.12" />
+
+              {/* IL p50 (vermelha tracejada) */}
+              <polyline
+                fill="none" stroke={RED} strokeWidth="1.5"
+                strokeDasharray="6 4" opacity="0.8"
+                vectorEffect="non-scaling-stroke"
+                points={chart.ilPts}
+              />
+
+              {/* fee capture p50 (azul) */}
+              <polyline
+                fill="none" stroke={BLUE} strokeWidth="1.5"
+                vectorEffect="non-scaling-stroke"
+                points={chart.feePts}
+              />
+
+              {/* retorno líquido p50, colorido por sinal via clip */}
+              <polyline
+                fill="none" stroke={GREEN} strokeWidth="2.5"
+                vectorEffect="non-scaling-stroke"
+                clipPath="url(#rs-above-zero)"
+                points={chart.p50Pts}
+              />
+              <polyline
+                fill="none" stroke={RED} strokeWidth="2.5"
+                vectorEffect="non-scaling-stroke"
+                clipPath="url(#rs-below-zero)"
+                points={chart.p50Pts}
+              />
+
+              {/* marcador da largura selecionada no painel */}
+              {chart.selX !== null && (
+                <line
+                  x1={chart.selX} y1="0" x2={chart.selX} y2={chart.H}
+                  stroke={AMBER} strokeWidth="1.5"
+                  vectorEffect="non-scaling-stroke"
+                />
+              )}
+            </svg>
+
+            {/* labels do eixo Y (fora do SVG — preserveAspectRatio=none distorce texto) */}
+            <span className="absolute left-1 top-0 text-[10px] font-mono text-muted-foreground bg-background/60 px-0.5 rounded">
+              {chart.yHi.toFixed(0)}%
+            </span>
+            <span
+              className="absolute left-1 text-[10px] font-mono text-muted-foreground bg-background/60 px-0.5 rounded"
+              style={{ top: `${chart.zeroTopPct}%`, transform: "translateY(-50%)" }}
+            >
+              0%
+            </span>
+            <span className="absolute left-1 bottom-0 text-[10px] font-mono text-muted-foreground bg-background/60 px-0.5 rounded">
+              {chart.yLo.toFixed(0)}%
+            </span>
+          </div>
+
+          {/* eixo X: larguras testadas (espaçamento real, não uniforme) */}
+          <div className="relative h-4 mt-1">
+            {chart.xLabels.map((l) => (
+              <span
+                key={l.w}
+                className="absolute text-[10px] font-mono text-muted-foreground"
+                style={{ left: `${l.leftPct}%`, transform: "translateX(-50%)" }}
+              >
+                ±{l.w}%
+              </span>
+            ))}
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-1">
+            Eixo X: largura do range · eixo Y: % a.a. Ranges estreitos capturam
+            mais fee, mas saem do range e pagam mais rebalanceamento; largos
+            capturam menos. O joelho é seu para achar.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ── 8b. Percentis do range selecionado ────────────────────────────────
+
+function PctCells({ p, signed = true }: { p: Percentiles; signed?: boolean }) {
+  const fmt = (v: number): string =>
+    signed ? fmtSignedPct(v, 1) : `${v.toFixed(1)}%`;
+  const color = (v: number): string => (signed ? signColor(v) : "");
+  return (
+    <>
+      <td className={`px-2 py-1.5 text-right ${color(p.p10)}`}>{fmt(p.p10)}</td>
+      <td className={`px-2 py-1.5 text-right font-semibold ${color(p.p50)}`}>{fmt(p.p50)}</td>
+      <td className={`px-2 py-1.5 text-right ${color(p.p90)}`}>{fmt(p.p90)}</td>
+    </>
+  );
+}
+
+function SelectedRangeStats({ selected, horizonDays }: {
+  selected: RangeStatsSelected;
+  horizonDays: number;
+}) {
+  return (
+    <div>
+      <p className="text-sm font-semibold mb-0.5">
+        Range selecionado (±{selected.width_pct}%): distribuição em {horizonDays} dias
+      </p>
+      <p className="text-xs text-muted-foreground mb-2">
+        p10 = cenário ruim, p50 = mediana, p90 = cenário bom — todos saíram do
+        mesmo bootstrap, nenhum é previsão
+      </p>
+      <div className="overflow-x-auto">
+        <table className="text-xs w-full">
+          <thead>
+            <tr className="text-muted-foreground border-b border-muted/30">
+              <th className="px-2 py-1 text-left font-medium">Métrica</th>
+              <th className="px-2 py-1 text-right font-medium">p10</th>
+              <th className="px-2 py-1 text-right font-medium">p50</th>
+              <th className="px-2 py-1 text-right font-medium">p90</th>
+            </tr>
+          </thead>
+          <tbody className="font-mono">
+            <tr className="border-b border-muted/20">
+              <td className="px-2 py-1.5 font-sans">Retorno líq. anualizado</td>
+              <PctCells p={selected.net_return_ann_pct} />
+            </tr>
+            <tr className="border-b border-muted/20">
+              <td className="px-2 py-1.5 font-sans">Fee APR capturado</td>
+              <PctCells p={selected.fee_apr_captured_pct} />
+            </tr>
+            <tr className="border-b border-muted/20">
+              <td className="px-2 py-1.5 font-sans">IL anualizado</td>
+              <PctCells p={selected.il_ann_pct} />
+            </tr>
+            <tr className="border-b border-muted/20">
+              <td className="px-2 py-1.5 font-sans">Tempo no range</td>
+              <PctCells p={selected.time_in_range_pct} signed={false} />
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-xs border-t border-muted/30 pt-3 mt-3">
+        <MiniStat
+          label={`Prob. de sair do range em ${horizonDays}d`}
+          value={`${selected.prob_exit_horizon_pct.toFixed(1)}%`}
+        />
+        <MiniStat
+          label="Rebalanceamentos (média · p90)"
+          value={`${selected.rebalances.mean.toFixed(1)} · ${selected.rebalances.p90.toFixed(1)}`}
+        />
+        <MiniStat
+          label="Custo de rebalancear (média · p90)"
+          value={`${formatUSD(selected.rebalance_cost_usd.mean)} · ${formatUSD(selected.rebalance_cost_usd.p90)}`}
+        />
+      </div>
+
+      {selected.skipped_min_order_mean > 0 && (
+        <div className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-300 mt-3">
+          Em média {selected.skipped_min_order_mean.toFixed(1)} ajustes de
+          hedge por caminho ficaram abaixo da ordem mínima e foram pulados —
+          hedge degradado neste capital.
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── 8c. Regimes históricos ────────────────────────────────────────────
+
+function RegimeStatsTable({ regimes, selectedKey, asset }: {
+  regimes: RegimeStat[];
+  selectedKey: string;
+  asset: string;
+}) {
+  if (regimes.length === 0) return null;
+  return (
+    <div>
+      <p className="text-sm font-semibold mb-0.5">Mesmo range, outros regimes</p>
+      <p className="text-xs text-muted-foreground mb-2">
+        Os números-chave re-calculados em cada janela histórica disponível
+      </p>
+      <div className="overflow-x-auto">
+        <table className="text-xs w-full">
+          <thead>
+            <tr className="text-muted-foreground border-b border-muted/30">
+              <th className="px-2 py-1 text-left font-medium">Janela</th>
+              <th className="px-2 py-1 text-right font-medium">{asset}</th>
+              <th className="px-2 py-1 text-right font-medium">Retorno p50 (a.a.)</th>
+              <th className="px-2 py-1 text-right font-medium">Tempo no range p50</th>
+              <th className="px-2 py-1 text-right font-medium">Prob. sair</th>
+            </tr>
+          </thead>
+          <tbody className="font-mono">
+            {regimes.map((r) => {
+              const isSelected = r.key === selectedKey;
+              return (
+                <tr
+                  key={r.key}
+                  className={`border-b border-muted/20 ${isSelected ? "bg-emerald-500/10" : ""}`}
+                >
+                  <td className="px-2 py-1.5">
+                    <span className="font-sans">
+                      {r.label}
+                      {isSelected && (
+                        <span className="ml-2 text-[10px] text-emerald-400 border border-emerald-500/30 rounded-full px-1.5 py-0.5">
+                          selecionada
+                        </span>
+                      )}
+                    </span>
+                    <span className="block text-[10px] text-muted-foreground">
+                      {r.days}d
+                    </span>
+                  </td>
+                  <td className={`px-2 py-1.5 text-right ${signColor(r.asset_move_pct)}`}>
+                    {fmtSignedPct(r.asset_move_pct, 1)}
+                  </td>
+                  <td className={`px-2 py-1.5 text-right ${signColor(r.net_return_ann_p50_pct)}`}>
+                    {fmtSignedPct(r.net_return_ann_p50_pct, 1)}
+                  </td>
+                  <td className="px-2 py-1.5 text-right">
+                    {r.time_in_range_p50_pct.toFixed(1)}%
+                  </td>
+                  <td className="px-2 py-1.5 text-right">
+                    {r.prob_exit_horizon_pct.toFixed(1)}%
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ── 8d. Box de método (honestidade metodológica) ──────────────────────
+
+function MethodBox({ resp }: { resp: RangeStatsResponse }) {
+  const m = resp.method;
+  const fetchedAt = new Date(resp.market.data_fetched_at);
+  return (
+    <div className="rounded border border-muted/40 bg-muted/20 p-3 text-[11px] text-muted-foreground space-y-1">
+      <p className="font-medium text-foreground/80">Método</p>
+      <p>{m.note}</p>
+      <p className="font-mono">
+        {m.kind} · {m.n_paths} caminhos · blocos de {m.block_len_days}d ·
+        horizonte {m.horizon_days}d · seed {m.seed} · amostra{" "}
+        {resp.market.sample_days}d
+        {Number.isFinite(fetchedAt.getTime()) && (
+          <> · dados de {fetchedAt.toLocaleString()}</>
+        )}
+      </p>
+      {resp.market.data_notes.map((n) => (
+        <p key={n}>⚠ {n}</p>
+      ))}
+    </div>
+  );
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 9. Rodapé — disclaimer + fontes
 // ──────────────────────────────────────────────────────────────────────
 
 function FooterCard({ resp }: { resp: SimulationResponse }) {

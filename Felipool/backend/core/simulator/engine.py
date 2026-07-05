@@ -90,6 +90,7 @@ class SimResult:
     n_margin_topups: int
     min_margin_ratio_pct: Optional[float]
     liquidated: bool
+    days_in_range: int = 0
     equity_curve: list[dict] = field(default_factory=list)
 
     def to_dict(self, include_curve: bool = True) -> dict:
@@ -141,6 +142,7 @@ def run_lp_hedge(
 
     fees_earned = funding_net = lp_costs = 0.0
     n_rebal = n_adj = n_skipped = n_topups = 0
+    days_in_range = 0
     min_margin_ratio = None
     liquidated = False
     curve = []
@@ -151,6 +153,7 @@ def run_lp_hedge(
         in_range = pos.in_range(P)
 
         if in_range:
+            days_in_range += 1
             fees_earned += lp_val * (day["fee_apr"] / 100.0) / 365.0 * fee_haircut
 
         if hedged and qty_s > 0:
@@ -231,6 +234,7 @@ def run_lp_hedge(
         n_skipped_min_order=n_skipped, n_margin_topups=n_topups,
         min_margin_ratio_pct=round(min_margin_ratio * 100, 1) if min_margin_ratio is not None else None,
         liquidated=liquidated,
+        days_in_range=days_in_range,
         equity_curve=curve,
     )
 
