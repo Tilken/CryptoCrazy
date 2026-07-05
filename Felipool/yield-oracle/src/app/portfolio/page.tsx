@@ -36,6 +36,16 @@ const STATUS_COLOR: Record<Position["status"], string> = {
   unknown: "text-slate-500 border-slate-600/30",
 };
 
+/** Borda do CARD: neutra por padrão; só warning/critical ganham cor
+ *  (o badge de status continua carregando a semântica completa). */
+const CARD_BORDER: Record<Position["status"], string> = {
+  healthy: "",
+  warning: "border-amber-500/40",
+  critical: "border-red-500/50",
+  expired: "",
+  unknown: "",
+};
+
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
@@ -176,11 +186,13 @@ export default function PortfolioPage() {
   const hasData = snapshotTs !== null && positions.length > 0;
 
   return (
-    <div className="container mx-auto max-w-7xl py-8 px-4 space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Personal Portfolio</h1>
-          <p className="text-muted-foreground">
+    <div className="container mx-auto max-w-7xl py-10 px-4 space-y-8">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1.5">
+          <h1 className="text-2xl md:text-3xl font-semibold tracking-tight">
+            Personal Portfolio
+          </h1>
+          <p className="text-sm text-muted-foreground max-w-2xl">
             Read-only. 9 posições DeFi monitoradas: Pendle PTs/YTs, Morpho
             vault, sUSDe, HLP, USDY, Gamma LP, Revert Lend.
           </p>
@@ -188,7 +200,7 @@ export default function PortfolioPage() {
         {wallet && (
           <div className="flex items-center gap-3">
             {snapshotTs && (
-              <span className="text-xs text-muted-foreground border border-muted rounded-full px-3 py-1">
+              <span className="text-[11px] text-muted-foreground border border-border rounded-full px-3 py-1">
                 dados de {formatAge(snapshotTs)}
               </span>
             )}
@@ -303,7 +315,7 @@ function PortfolioSkeleton() {
           <Skeleton className="h-48 w-full" />
         </CardContent>
       </Card>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {Array.from({ length: 6 }, (_, i) => (
           <Card key={i}>
             <CardHeader className="pb-2">
@@ -346,16 +358,25 @@ function SummaryHeader({ summary, alerts }: {
           )}
         </CardDescription>
       </CardHeader>
-      <CardContent className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <Metric label="Capital investido" value={formatUSD(summary.capital_invested_usd)} />
-        <Metric label="Valor atual" value={formatUSD(summary.current_value_usd)} accent />
-        <Metric label="P&L" value={formatUSD(summary.total_pnl_usd)}
-                accent={summary.total_pnl_usd >= 0 ? "emerald" : "red"} />
-        <Metric label="P&L %" value={`${summary.total_pnl_pct.toFixed(2)}%`}
-                accent={summary.total_pnl_pct >= 0 ? "emerald" : "red"} />
-        <Metric label="APR ponderado" value={`${(summary.net_apr_weighted * 100).toFixed(2)}%`} />
+      <CardContent className="flex flex-wrap items-end justify-between gap-x-12 gap-y-6">
+        <div>
+          <p className="text-[11px] uppercase tracking-wider text-muted-foreground mb-1.5">
+            Valor atual
+          </p>
+          <p className="text-5xl font-semibold tracking-tight">
+            {formatUSD(summary.current_value_usd)}
+          </p>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-x-10 gap-y-5">
+          <Metric label="Capital investido" value={formatUSD(summary.capital_invested_usd)} />
+          <Metric label="P&L" value={formatUSD(summary.total_pnl_usd)}
+                  accent={summary.total_pnl_usd >= 0 ? "emerald" : "red"} />
+          <Metric label="P&L %" value={`${summary.total_pnl_pct.toFixed(2)}%`}
+                  accent={summary.total_pnl_pct >= 0 ? "emerald" : "red"} />
+        </div>
       </CardContent>
-      <CardContent className="grid grid-cols-2 md:grid-cols-5 gap-4 border-t border-muted pt-4">
+      <CardContent className="grid grid-cols-2 md:grid-cols-6 gap-5 border-t border-border/70 pt-6">
+        <Metric label="APR ponderado" value={`${(summary.net_apr_weighted * 100).toFixed(2)}%`} small />
         <Metric label="Positions" value={`${summary.position_count}`} small />
         <Metric label="Healthy" value={`${summary.healthy_count}`} small accent="emerald" />
         <Metric label="Warning" value={`${summary.warning_count}`} small accent="amber" />
@@ -376,9 +397,9 @@ function Metric({ label, value, accent, small }: {
     accent === "amber" ? "text-amber-400" :
     accent ? "text-emerald-400" : "";
   return (
-    <div>
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className={`${small ? "text-lg" : "text-2xl"} font-bold ${colorClass}`}>{value}</p>
+    <div className="space-y-1">
+      <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p className={`${small ? "text-base" : "text-xl"} font-semibold tracking-tight ${colorClass}`}>{value}</p>
     </div>
   );
 }
@@ -412,7 +433,11 @@ function EquityCurve({ points, period, onPeriod, loading }: {
         <div className="flex gap-1">
           {PERIODS.map((p) => (
             <button key={p}
-                    className={`px-2 py-1 text-xs rounded ${p === period ? "bg-emerald-500 text-black" : "bg-muted"}`}
+                    className={`px-2.5 py-1 text-xs rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 ${
+                      p === period
+                        ? "bg-emerald-500 text-emerald-950 font-medium"
+                        : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
                     onClick={() => onPeriod(p)}>{p}</button>
           ))}
         </div>
@@ -424,7 +449,7 @@ function EquityCurve({ points, period, onPeriod, loading }: {
           </p>
         ) : points.length === 1 ? (
           <div className="py-10 text-center">
-            <p className="text-2xl font-bold">
+            <p className="text-2xl font-semibold tracking-tight">
               {formatUSD(points[0].total_current_value_usd)}
             </p>
             <p className="text-xs text-muted-foreground mt-1">
@@ -477,7 +502,7 @@ function PositionsGrid({ positions }: { positions: Position[] }) {
     [positions],
   );
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
       {sorted.map((p) => <PositionCard key={p.position_id} pos={p} />)}
     </div>
   );
@@ -498,14 +523,14 @@ function PositionCard({ pos }: { pos: Position }) {
     : ["token0", "token1"];
 
   return (
-    <Card className={`border ${STATUS_COLOR[pos.status] || ""}`}>
+    <Card className={CARD_BORDER[pos.status] || ""}>
       <CardHeader className="pb-2">
         <CardTitle className="text-sm">{pos.label}</CardTitle>
         <CardDescription className="text-xs">
           {pos.protocol} · {pos.chain} · {pos.asset_symbol}
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-2 text-xs">
+      <CardContent className="space-y-2.5 text-xs">
         <div className="flex justify-between">
           <span className="text-muted-foreground">Capital → Atual</span>
           <span className="font-mono">
@@ -556,13 +581,13 @@ function PositionCard({ pos }: { pos: Position }) {
           </div>
         )}
 
-        <div className="flex justify-between items-center pt-2 border-t border-muted/30">
+        <div className="flex justify-between items-center pt-3 border-t border-border/70">
           <span className="flex items-center gap-1.5">
-            <span className={`text-xs px-2 py-0.5 rounded border ${STATUS_COLOR[pos.status]}`}>
+            <span className={`text-[11px] px-2 py-0.5 rounded-full border ${STATUS_COLOR[pos.status]}`}>
               {isUnknown ? "sem leitura" : pos.status}
             </span>
             {typeof raw.in_range === "boolean" && (
-              <span className={`text-[10px] px-2 py-0.5 rounded border ${
+              <span className={`text-[10px] px-2 py-0.5 rounded-full border ${
                 raw.in_range
                   ? "text-emerald-400 border-emerald-500/30"
                   : "text-red-400 border-red-500/30"
@@ -618,7 +643,7 @@ function HedgePanel({ hedge }: { hedge: HedgeResponse }) {
           <CardDescription>{hedge.label}</CardDescription>
         </div>
         {inRange !== null && (
-          <span className={`text-xs px-2 py-0.5 rounded border ${
+          <span className={`text-[11px] px-2 py-0.5 rounded-full border ${
             inRange
               ? "text-emerald-400 border-emerald-500/30"
               : "text-red-400 border-red-500/30"
@@ -648,7 +673,7 @@ function HedgePanel({ hedge }: { hedge: HedgeResponse }) {
         </div>
 
         {h && (
-          <div className="rounded border border-amber-500/30 bg-amber-500/5 p-3 text-xs">
+          <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3.5 text-xs">
             <span className="text-muted-foreground">Short perp sugerido p/ delta-neutro: </span>
             <span className="font-mono font-semibold text-amber-300">
               {formatQty(h.suggested_short_qty)} {token0Sym}
@@ -666,7 +691,7 @@ function HedgePanel({ hedge }: { hedge: HedgeResponse }) {
             </p>
             <table className="text-xs w-full">
               <thead>
-                <tr className="text-muted-foreground border-b border-muted/30">
+                <tr className="text-muted-foreground border-b border-border/70">
                   <th className="px-2 py-1 text-left font-medium">Move</th>
                   <th className="px-2 py-1 text-right font-medium">Preço</th>
                   <th className="px-2 py-1 text-right font-medium">Valor LP</th>
@@ -677,7 +702,7 @@ function HedgePanel({ hedge }: { hedge: HedgeResponse }) {
               <tbody className="font-mono">
                 {il.map((row) => (
                   <tr key={row.price_move_pct}
-                      className={`border-b border-muted/20 ${row.price_move_pct === 0 ? "bg-muted/30" : ""}`}>
+                      className={`border-b border-border/50 transition-colors duration-150 hover:bg-muted/20 ${row.price_move_pct === 0 ? "bg-muted/30" : ""}`}>
                     <td className="px-2 py-1">
                       {row.price_move_pct > 0 ? "+" : ""}{row.price_move_pct}%
                     </td>
@@ -767,7 +792,7 @@ function ChainProtocolHeatmap({ positions }: { positions: Position[] }) {
                   const v = cellValue(c, p);
                   const opacity = v > 0 ? 0.25 + 0.7 * (v / maxCell) : 0;
                   return (
-                    <td key={p} className="px-3 py-1 text-center border border-muted/30"
+                    <td key={p} className="px-3 py-1 text-center border border-border/70"
                         style={{ backgroundColor: v > 0 ? `rgba(16,185,129,${opacity})` : "transparent" }}>
                       {v > 0 ? formatUSD(v) : "—"}
                     </td>
@@ -791,7 +816,7 @@ function AlertsCard({ alerts }: { alerts: PortfolioAlert[] }) {
         <ul className="text-xs space-y-2">
           {alerts.map((a) => (
             <li key={`${a.triggered_at}-${a.kind}-${a.position_id}`}
-                className={`p-2 rounded border ${
+                className={`p-3 rounded-lg border ${
                   a.severity === "critical"
                     ? "border-red-500/40 bg-red-500/10 text-red-200"
                     : "border-amber-500/40 bg-amber-500/10 text-amber-200"

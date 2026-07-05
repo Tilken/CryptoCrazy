@@ -36,11 +36,11 @@ import { formatUSD } from "@/utils/format";
 // Helpers
 // ──────────────────────────────────────────────────────────────────────
 
-const GREEN = "rgb(16, 185, 129)"; // emerald-500
-const RED = "rgb(248, 113, 113)"; // red-400
-const BLUE = "rgb(56, 189, 248)"; // sky-400
-const GRAY = "rgb(148, 163, 184)"; // slate-400
-const AMBER = "rgba(251, 191, 36, 0.7)"; // amber-400
+const GREEN = "rgb(16, 185, 129)"; // emerald-500 — único acento
+const RED = "rgb(248, 113, 113)"; // red-400 — só negativo
+const BLUE = "rgb(125, 165, 208)"; // steel blue discreto (série secundária)
+const GRAY = "rgb(148, 163, 184)"; // slate-400 — neutro
+const AMBER = "rgba(251, 191, 36, 0.7)"; // amber-400 — só avisos/marcadores
 
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -162,10 +162,12 @@ export default function SimulatorPage() {
   };
 
   return (
-    <div className="container mx-auto max-w-7xl py-8 px-4 space-y-6">
-      <header>
-        <h1 className="text-3xl font-bold tracking-tight">Simulador LP + Hedge</h1>
-        <p className="text-muted-foreground">
+    <div className="container mx-auto max-w-7xl py-10 px-4 space-y-8">
+      <header className="space-y-1.5">
+        <h1 className="text-2xl md:text-3xl font-semibold tracking-tight">
+          Simulador LP + Hedge
+        </h1>
+        <p className="text-sm text-muted-foreground max-w-2xl">
           LP concentrada com hedge em perp, replay sobre dados históricos
           reais. Ferramenta de informação — não é recomendação e não toca seu
           capital.
@@ -177,7 +179,7 @@ export default function SimulatorPage() {
           <CardContent className="flex items-center justify-between gap-4">
             <p className="text-red-400 text-sm">ERRO: {metaError}</p>
             <button
-              className="px-3 py-1.5 text-xs rounded bg-muted hover:bg-muted/70"
+              className="px-3 py-1.5 text-xs rounded-lg bg-muted hover:bg-muted/70 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
               onClick={() => {
                 setMetaError(null);
                 setRetryKey((k) => k + 1);
@@ -205,7 +207,11 @@ export default function SimulatorPage() {
             />
           </div>
 
-          <div className="space-y-6 min-w-0">
+          <div
+            className={`space-y-8 min-w-0 transition-opacity duration-200 ease-out ${
+              simulating ? "opacity-60" : "opacity-100"
+            }`}
+          >
             {simError && (
               <Card className="border-red-500/40">
                 <CardContent>
@@ -275,7 +281,7 @@ function SimulatorSkeleton() {
           ))}
         </CardContent>
       </Card>
-      <div className="space-y-6">
+      <div className="space-y-8">
         <Card>
           <CardHeader>
             <Skeleton className="h-5 w-40" />
@@ -349,7 +355,7 @@ function ControlsPanel({ meta, req, pairMeta, simulating, onPair, onUpdate, onUp
           </span>
         )}
       </CardHeader>
-      <CardContent className="space-y-5">
+      <CardContent className="space-y-6">
         {/* Par + Pool */}
         <div className="grid grid-cols-1 gap-3">
           <Field label="Par">
@@ -498,9 +504,9 @@ function ControlsPanel({ meta, req, pairMeta, simulating, onPair, onUpdate, onUp
         </Field>
 
         {/* Avançado */}
-        <div className="border-t border-muted/40 pt-3">
+        <div className="border-t border-border/70 pt-3">
           <button
-            className="flex items-center justify-between w-full text-xs text-muted-foreground hover:text-foreground transition-colors"
+            className="flex items-center justify-between w-full text-xs text-muted-foreground hover:text-foreground transition-colors duration-150 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             onClick={() => setShowAdvanced((s) => !s)}
           >
             <span>Avançado (haircut + custos)</span>
@@ -578,8 +584,10 @@ function PresetButton({ active, onClick, children }: {
 }) {
   return (
     <button
-      className={`px-2 py-1 text-xs rounded transition-colors ${
-        active ? "bg-emerald-500 text-black" : "bg-muted hover:bg-muted/70"
+      className={`px-2.5 py-1 text-xs rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 ${
+        active
+          ? "bg-emerald-500 text-emerald-950 font-medium"
+          : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
       }`}
       onClick={onClick}
     >
@@ -597,12 +605,12 @@ function ToggleSwitch({ checked, onChange }: {
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 rounded-full transition-colors ${
+      className={`relative h-5 w-9 rounded-full transition-colors duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 ${
         checked ? "bg-emerald-500" : "bg-muted"
       }`}
     >
       <span
-        className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white transition-transform ${
+        className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out ${
           checked ? "translate-x-4" : ""
         }`}
       />
@@ -669,7 +677,7 @@ function HeadlineCard({ sim, simulating }: { sim: SimState; simulating: boolean 
     <Card>
       <CardHeader className="flex flex-row items-start justify-between pb-2">
         <div>
-          <CardTitle className="text-sm text-muted-foreground font-normal">
+          <CardTitle className="text-xs font-medium tracking-wide text-muted-foreground">
             Retorno líquido anualizado · {sim.resp.market.pool_label} · {w.label}
           </CardTitle>
         </div>
@@ -679,11 +687,11 @@ function HeadlineCard({ sim, simulating }: { sim: SimState; simulating: boolean 
           </span>
         )}
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-5">
         <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
-          <span className={`text-5xl font-bold tracking-tight ${signColor(r.annualized_pct)}`}>
+          <span className={`text-5xl md:text-6xl font-semibold tracking-tight ${signColor(r.annualized_pct)}`}>
             {fmtSignedPct(r.annualized_pct)}
-            <span className="text-xl font-medium text-muted-foreground ml-1">a.a.</span>
+            <span className="text-lg font-medium text-muted-foreground ml-1.5 tracking-normal">a.a.</span>
           </span>
           <span className="text-sm text-muted-foreground">
             {formatUSD(sim.req.capital_usd)} →{" "}
@@ -695,20 +703,20 @@ function HeadlineCard({ sim, simulating }: { sim: SimState; simulating: boolean 
         </div>
 
         {r.liquidated && (
-          <div className="rounded border border-red-500/50 bg-red-500/10 p-3 text-sm text-red-300 font-semibold">
+          <div className="rounded-lg border border-red-500/50 bg-red-500/10 p-3.5 text-sm text-red-300 font-semibold">
             ⚠ O short foi liquidado nesta simulação. O resultado inclui a perda
             da margem — este setup não sobreviveu à janela escolhida.
           </div>
         )}
 
         {r.n_skipped_min_order > 0 && (
-          <div className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-300">
+          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-300">
             {r.n_skipped_min_order} ajustes de hedge abaixo da ordem mínima de{" "}
             {formatUSD(minOrder)} foram pulados — hedge degradado neste capital.
           </div>
         )}
 
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs border-t border-muted/30 pt-3">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs border-t border-border/70 pt-4">
           <MiniStat label="Re-ranges" value={`${r.n_rebalances}`} />
           <MiniStat label="Ajustes de hedge" value={`${r.n_hedge_adjusts}`} />
           <MiniStat label="Top-ups de margem" value={`${r.n_margin_topups}`} />
@@ -729,9 +737,9 @@ function MiniStat({ label, value, className = "" }: {
   className?: string;
 }) {
   return (
-    <div>
-      <p className="text-muted-foreground">{label}</p>
-      <p className={`font-mono font-semibold ${className}`}>{value}</p>
+    <div className="space-y-1">
+      <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p className={`font-mono text-sm font-semibold ${className}`}>{value}</p>
     </div>
   );
 }
@@ -763,7 +771,7 @@ function DecompositionCard({ result, capital }: {
           Cada componente em USD e % do capital — negativos para a esquerda
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-1.5">
+      <CardContent className="space-y-2">
         {items.map((it) => {
           const frac = Math.abs(it.v) / maxAbs;
           const width = frac * 48; // metade do viewBox menos margem
@@ -804,7 +812,7 @@ function DecompositionCard({ result, capital }: {
             </div>
           );
         })}
-        <div className="flex items-center gap-3 border-t border-muted/30 pt-2 mt-2">
+        <div className="flex items-center gap-3 border-t border-border/70 pt-3 mt-3">
           <span className="w-28 shrink-0 text-xs font-semibold">Líquido</span>
           <span className="flex-1" />
           <span className={`w-44 shrink-0 text-right font-mono text-xs font-semibold ${signColor(result.net_pnl_usd)}`}>
@@ -998,7 +1006,7 @@ function ScenariosCard({ scenarios, rangeWidthPct, asset }: {
             <div className="overflow-x-auto mt-4">
               <table className="text-xs w-full">
                 <thead>
-                  <tr className="text-muted-foreground border-b border-muted/30">
+                  <tr className="text-muted-foreground border-b border-border/70">
                     <th className="px-2 py-1 text-left font-medium">Move</th>
                     <th className="px-2 py-1 text-right font-medium">Preço</th>
                     <th className="px-2 py-1 text-right font-medium">LP nua</th>
@@ -1010,7 +1018,7 @@ function ScenariosCard({ scenarios, rangeWidthPct, asset }: {
                 <tbody className="font-mono">
                   {scenarios.map((s) => (
                     <tr key={s.price_move_pct}
-                        className={`border-b border-muted/20 ${s.price_move_pct === 0 ? "bg-muted/30" : ""}`}>
+                        className={`border-b border-border/50 transition-colors duration-150 hover:bg-muted/20 ${s.price_move_pct === 0 ? "bg-muted/30" : ""}`}>
                       <td className="px-2 py-1">{fmtSignedPct(s.price_move_pct, 0)}</td>
                       <td className="px-2 py-1 text-right">{formatUSD(s.price)}</td>
                       <td className={`px-2 py-1 text-right ${signColor(s.lp_pnl_usd)}`}>
@@ -1058,7 +1066,7 @@ function RegimesCard({ windows, selectedKey, asset }: {
       <CardContent className="overflow-x-auto">
         <table className="text-xs w-full">
           <thead>
-            <tr className="text-muted-foreground border-b border-muted/30">
+            <tr className="text-muted-foreground border-b border-border/70">
               <th className="px-2 py-1 text-left font-medium">Janela</th>
               <th className="px-2 py-1 text-right font-medium">{asset}</th>
               <th className="px-2 py-1 text-right font-medium">LP nua</th>
@@ -1071,7 +1079,7 @@ function RegimesCard({ windows, selectedKey, asset }: {
               const selected = w.key === selectedKey;
               return (
                 <tr key={w.key}
-                    className={`border-b border-muted/20 ${selected ? "bg-emerald-500/10" : ""}`}>
+                    className={`border-b border-border/50 transition-colors duration-150 ${selected ? "bg-emerald-500/10" : "hover:bg-muted/20"}`}>
                   <td className="px-2 py-1.5">
                     <span className="font-sans">
                       {w.label}
@@ -1142,7 +1150,7 @@ function BreakevenCard({ breakeven }: { breakeven: Breakeven }) {
                   </span>
                   <div className="relative w-full h-24">
                     {/* linha de zero no meio */}
-                    <div className="absolute left-0 right-0 top-1/2 border-t border-muted/40" />
+                    <div className="absolute left-0 right-0 top-1/2 border-t border-border/70" />
                     <div
                       className={`absolute left-1/2 -translate-x-1/2 w-3/5 max-w-8 rounded-sm ${
                         isBreakeven ? "ring-1 ring-amber-400" : ""
@@ -1202,17 +1210,17 @@ function ComparisonCard({ comparison, capital }: {
       <CardContent>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {cols.map((c) => (
-            <div key={c.key} className="rounded border border-muted/40 p-4 space-y-3">
+            <div key={c.key} className="rounded-lg border border-border/70 p-5 space-y-4">
               <div>
                 <p className="text-sm font-semibold">{c.title}</p>
                 <p className="text-[11px] text-muted-foreground">{c.desc}</p>
               </div>
-              <p className={`text-2xl font-bold ${signColor(c.r.annualized_pct)}`}>
+              <p className={`text-2xl font-semibold tracking-tight ${signColor(c.r.annualized_pct)}`}>
                 {fmtSignedPct(c.r.annualized_pct)}
                 <span className="text-xs font-medium text-muted-foreground ml-1">a.a.</span>
               </p>
               {c.r.liquidated && (
-                <p className="text-[11px] text-red-400 font-semibold border border-red-500/40 rounded px-2 py-1 bg-red-500/10">
+                <p className="text-[11px] text-red-400 font-semibold border border-red-500/40 rounded-md px-2 py-1 bg-red-500/10">
                   ⚠ liquidado
                 </p>
               )}
@@ -1223,7 +1231,7 @@ function ComparisonCard({ comparison, capital }: {
                 <CompRow label="P&L" value={fmtSignedUSD(c.r.net_pnl_usd)}
                          color={signColor(c.r.net_pnl_usd)} />
               </div>
-              <div className="space-y-1 text-xs border-t border-muted/30 pt-2">
+              <div className="space-y-1 text-xs border-t border-border/70 pt-2">
                 <CompRow label="Fees LP" value={fmtSignedUSD(c.r.lp_fees_usd)}
                          color={signColor(c.r.lp_fees_usd)} />
                 <CompRow label="Funding" value={fmtSignedUSD(c.r.funding_usd)}
@@ -1238,7 +1246,7 @@ function ComparisonCard({ comparison, capital }: {
                          value={fmtSignedUSD(c.r.gas_usd + c.r.entry_costs_usd)}
                          color={signColor(c.r.gas_usd + c.r.entry_costs_usd)} />
               </div>
-              <div className="space-y-1 text-xs border-t border-muted/30 pt-2 text-muted-foreground">
+              <div className="space-y-1 text-xs border-t border-border/70 pt-2 text-muted-foreground">
                 <CompRow label="Re-ranges" value={`${c.r.n_rebalances}`} />
                 <CompRow label="Ajustes de hedge" value={`${c.r.n_hedge_adjusts}`} />
                 <CompRow label="Ordens puladas" value={`${c.r.n_skipped_min_order}`} />
@@ -1387,7 +1395,7 @@ function RangeStatsCard({ req, asset }: {
             </Select>
           </div>
           <button
-            className="px-3 py-2 text-xs font-medium rounded bg-emerald-500 text-black hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2 transition-colors"
+            className="px-3.5 py-2 text-xs font-medium rounded-lg bg-emerald-500 text-emerald-950 hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             disabled={loading}
             onClick={run}
           >
@@ -1421,7 +1429,7 @@ function RangeStatsCard({ req, asset }: {
         {resp && (
           <div className={`space-y-5 ${stale ? "opacity-70" : ""}`}>
             {resp.market.low_sample_warning !== null && (
-              <div className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-300">
+              <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-300">
                 ⚠ {resp.market.low_sample_warning}
               </div>
             )}
@@ -1693,7 +1701,7 @@ function SelectedRangeStats({ selected, horizonDays }: {
       <div className="overflow-x-auto">
         <table className="text-xs w-full">
           <thead>
-            <tr className="text-muted-foreground border-b border-muted/30">
+            <tr className="text-muted-foreground border-b border-border/70">
               <th className="px-2 py-1 text-left font-medium">Métrica</th>
               <th className="px-2 py-1 text-right font-medium">p10</th>
               <th className="px-2 py-1 text-right font-medium">p50</th>
@@ -1701,19 +1709,19 @@ function SelectedRangeStats({ selected, horizonDays }: {
             </tr>
           </thead>
           <tbody className="font-mono">
-            <tr className="border-b border-muted/20">
+            <tr className="border-b border-border/50 transition-colors duration-150 hover:bg-muted/20">
               <td className="px-2 py-1.5 font-sans">Retorno líq. anualizado</td>
               <PctCells p={selected.net_return_ann_pct} />
             </tr>
-            <tr className="border-b border-muted/20">
+            <tr className="border-b border-border/50 transition-colors duration-150 hover:bg-muted/20">
               <td className="px-2 py-1.5 font-sans">Fee APR capturado</td>
               <PctCells p={selected.fee_apr_captured_pct} />
             </tr>
-            <tr className="border-b border-muted/20">
+            <tr className="border-b border-border/50 transition-colors duration-150 hover:bg-muted/20">
               <td className="px-2 py-1.5 font-sans">IL anualizado</td>
               <PctCells p={selected.il_ann_pct} />
             </tr>
-            <tr className="border-b border-muted/20">
+            <tr className="border-b border-border/50 transition-colors duration-150 hover:bg-muted/20">
               <td className="px-2 py-1.5 font-sans">Tempo no range</td>
               <PctCells p={selected.time_in_range_pct} signed={false} />
             </tr>
@@ -1721,7 +1729,7 @@ function SelectedRangeStats({ selected, horizonDays }: {
         </table>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-xs border-t border-muted/30 pt-3 mt-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-xs border-t border-border/70 pt-3 mt-3">
         <MiniStat
           label={`Prob. de sair do range em ${horizonDays}d`}
           value={`${selected.prob_exit_horizon_pct.toFixed(1)}%`}
@@ -1737,7 +1745,7 @@ function SelectedRangeStats({ selected, horizonDays }: {
       </div>
 
       {selected.skipped_min_order_mean > 0 && (
-        <div className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-300 mt-3">
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-300 mt-3">
           Em média {selected.skipped_min_order_mean.toFixed(1)} ajustes de
           hedge por caminho ficaram abaixo da ordem mínima e foram pulados —
           hedge degradado neste capital.
@@ -1764,7 +1772,7 @@ function RegimeStatsTable({ regimes, selectedKey, asset }: {
       <div className="overflow-x-auto">
         <table className="text-xs w-full">
           <thead>
-            <tr className="text-muted-foreground border-b border-muted/30">
+            <tr className="text-muted-foreground border-b border-border/70">
               <th className="px-2 py-1 text-left font-medium">Janela</th>
               <th className="px-2 py-1 text-right font-medium">{asset}</th>
               <th className="px-2 py-1 text-right font-medium">Retorno p50 (a.a.)</th>
@@ -1778,7 +1786,7 @@ function RegimeStatsTable({ regimes, selectedKey, asset }: {
               return (
                 <tr
                   key={r.key}
-                  className={`border-b border-muted/20 ${isSelected ? "bg-emerald-500/10" : ""}`}
+                  className={`border-b border-border/50 transition-colors duration-150 ${isSelected ? "bg-emerald-500/10" : "hover:bg-muted/20"}`}
                 >
                   <td className="px-2 py-1.5">
                     <span className="font-sans">
@@ -1821,7 +1829,7 @@ function MethodBox({ resp }: { resp: RangeStatsResponse }) {
   const m = resp.method;
   const fetchedAt = new Date(resp.market.data_fetched_at);
   return (
-    <div className="rounded border border-muted/40 bg-muted/20 p-3 text-[11px] text-muted-foreground space-y-1">
+    <div className="rounded-lg border border-border/70 bg-muted/20 p-4 text-[11px] text-muted-foreground space-y-1.5">
       <p className="font-medium text-foreground/80">Método</p>
       <p>{m.note}</p>
       <p className="font-mono">
@@ -1846,8 +1854,8 @@ function MethodBox({ resp }: { resp: RangeStatsResponse }) {
 function FooterCard({ resp }: { resp: SimulationResponse }) {
   const fetchedAt = new Date(resp.market.data_fetched_at);
   return (
-    <Card className="border-muted/60">
-      <CardContent className="space-y-2 text-xs text-muted-foreground">
+    <Card>
+      <CardContent className="space-y-2 text-xs text-muted-foreground leading-relaxed">
         <p>{resp.disclaimer}</p>
         <p>
           Dados: Bybit (preço) · Hyperliquid (funding) · DeFiLlama (fees de
