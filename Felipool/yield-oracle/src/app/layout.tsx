@@ -17,9 +17,9 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Felipool | Personal Portfolio",
+  title: "Felipool — Meça antes de entrar.",
   description:
-    "Ferramenta pessoal read-only de monitoramento de portfolio DeFi.",
+    "Simulação estatística de LP concentrada + hedge sobre dados on-chain reais. Bootstrap de caminhos históricos, percentis honestos, custos incluídos.",
 };
 
 export default function RootLayout({

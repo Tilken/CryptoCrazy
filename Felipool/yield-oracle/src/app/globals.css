@@ -4,6 +4,12 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* ════════════════════════════════════════════════════════════════════
+   FELIPOOL DESIGN SYSTEM — "Instrumento de precisão on-chain"
+   Documentação completa em src/DESIGN.md. Fases 2/3: leiam antes de
+   escrever qualquer classe. Um acento (emerald). Fundo azulado. Hairlines.
+   ════════════════════════════════════════════════════════════════════ */
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -40,6 +46,17 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  /* Semânticos financeiros — use SEMPRE estes, nunca red-500/green-500 soltos */
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+  --color-warning: var(--warning);
+  --color-steel: var(--steel);
+  /* Identidade de chain (dots, nunca logos grandes) */
+  --color-chain-base: var(--chain-base);
+  --color-chain-arbitrum: var(--chain-arbitrum);
+  --color-chain-ethereum: var(--chain-ethereum);
+  --color-chain-solana-a: var(--chain-solana-a);
+  --color-chain-solana-b: var(--chain-solana-b);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -50,75 +67,68 @@
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.141 0.005 285.823);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.141 0.005 285.823);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.141 0.005 285.823);
-  --primary: oklch(0.21 0.006 285.885);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.967 0.001 286.375);
-  --secondary-foreground: oklch(0.21 0.006 285.885);
-  --muted: oklch(0.967 0.001 286.375);
-  --muted-foreground: oklch(0.552 0.016 285.938);
-  --accent: oklch(0.967 0.001 286.375);
-  --accent-foreground: oklch(0.21 0.006 285.885);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.92 0.004 286.32);
-  --input: oklch(0.92 0.004 286.32);
-  --ring: oklch(0.705 0.015 286.067);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.141 0.005 285.823);
-  --sidebar-primary: oklch(0.21 0.006 285.885);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.967 0.001 286.375);
-  --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
-  --sidebar-border: oklch(0.92 0.004 286.32);
-  --sidebar-ring: oklch(0.705 0.015 286.067);
-}
+  /* Radius: lg = 8px (inputs/botões), xl = 12px (cards), full (pills) */
+  --radius: 0.5rem;
 
-.dark {
-  /* Base escura neutra e calma; carda levemente elevado sobre o body,
-     acento único emerald, vermelho reservado ao negativo. */
-  --background: oklch(0.13 0.005 285.823);
-  --foreground: oklch(0.967 0 0);
-  --card: oklch(0.168 0.005 285.885);
-  --card-foreground: oklch(0.967 0 0);
-  --popover: oklch(0.19 0.005 285.885);
-  --popover-foreground: oklch(0.967 0 0);
-  --primary: oklch(0.696 0.17 162.48); /* emerald-500 */
-  --primary-foreground: oklch(0.14 0.02 166);
-  --secondary: oklch(0.245 0.006 286.033);
-  --secondary-foreground: oklch(0.967 0 0);
-  --muted: oklch(0.25 0.006 286.033);
-  --muted-foreground: oklch(0.72 0.013 286.067);
-  --accent: oklch(0.25 0.006 286.033);
-  --accent-foreground: oklch(0.967 0 0);
-  --destructive: oklch(0.704 0.191 22.216); /* red-400 */
+  /* ── Fundo: quase-preto AZULADO (hue ~255) em degraus de elevação ──
+     background L=0.125 → card +0.025 → popover +0.05. O chroma 0.022
+     azul frio é a identidade — nunca cinza puro. */
+  --background: oklch(0.125 0.022 255);
+  --foreground: oklch(0.95 0.008 250);
+  --card: oklch(0.15 0.022 255);
+  --card-foreground: oklch(0.95 0.008 250);
+  --popover: oklch(0.175 0.022 255);
+  --popover-foreground: oklch(0.95 0.008 250);
+
+  /* ── Acento ÚNICO: verde-fósforo contido = sinal / positivo / CTA ── */
+  --primary: oklch(0.75 0.15 165);
+  --primary-foreground: oklch(0.16 0.045 165);
+  --secondary: oklch(0.2 0.022 255);
+  --secondary-foreground: oklch(0.95 0.008 250);
+  --muted: oklch(0.2 0.022 255);
+  --muted-foreground: oklch(0.68 0.018 252);
+  --accent: oklch(0.205 0.024 255);
+  --accent-foreground: oklch(0.95 0.008 250);
+
+  /* Vermelho SÓ para negativo/destrutivo; âmbar SÓ para avisos */
+  --destructive: oklch(0.68 0.17 25);
+  --positive: oklch(0.75 0.15 165);
+  --negative: oklch(0.68 0.17 25);
+  --warning: oklch(0.8 0.13 85);
+  /* Steel blue: cor secundária de série de gráfico (comparações) */
+  --steel: oklch(0.65 0.08 245);
+
+  /* Hairlines white/8-12% */
   --border: oklch(1 0 0 / 9%);
   --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.696 0.17 162.48);
-  --chart-1: oklch(0.696 0.17 162.48);
-  --chart-2: oklch(0.65 0.09 235);
-  --chart-3: oklch(0.828 0.15 84.429);
-  --chart-4: oklch(0.704 0.191 22.216);
-  --chart-5: oklch(0.705 0.015 286.067);
-  --sidebar: oklch(0.168 0.005 285.885);
-  --sidebar-foreground: oklch(0.967 0 0);
-  --sidebar-primary: oklch(0.696 0.17 162.48);
-  --sidebar-primary-foreground: oklch(0.14 0.02 166);
-  --sidebar-accent: oklch(0.25 0.006 286.033);
-  --sidebar-accent-foreground: oklch(0.967 0 0);
+  --ring: oklch(0.75 0.15 165);
+
+  /* Séries de gráfico, em ordem de uso */
+  --chart-1: oklch(0.75 0.15 165); /* emerald — série primária */
+  --chart-2: oklch(0.65 0.08 245); /* steel blue — comparação */
+  --chart-3: oklch(0.8 0.13 85); /* âmbar — aviso/limiar */
+  --chart-4: oklch(0.68 0.17 25); /* vermelho — negativo */
+  --chart-5: oklch(0.6 0.02 252); /* cinza-azulado — referência */
+
+  /* Chains como identidade discreta (dots 6-8px) */
+  --chain-base: #0052ff;
+  --chain-arbitrum: #28a0f0;
+  --chain-ethereum: #627eea;
+  --chain-solana-a: #14f195; /* gradiente teal→roxo */
+  --chain-solana-b: #9945ff;
+
+  --sidebar: oklch(0.15 0.022 255);
+  --sidebar-foreground: oklch(0.95 0.008 250);
+  --sidebar-primary: oklch(0.75 0.15 165);
+  --sidebar-primary-foreground: oklch(0.16 0.045 165);
+  --sidebar-accent: oklch(0.205 0.024 255);
+  --sidebar-accent-foreground: oklch(0.95 0.008 250);
   --sidebar-border: oklch(1 0 0 / 9%);
-  --sidebar-ring: oklch(0.696 0.17 162.48);
+  --sidebar-ring: oklch(0.75 0.15 165);
 }
+
+/* Produto single-theme dark: html carrega .dark para os variants dark:*
+   continuarem funcionando; os tokens já vivem em :root. */
 
 @layer base {
   * {
@@ -134,6 +144,78 @@
     -webkit-font-smoothing: antialiased;
   }
   ::selection {
-    background: oklch(0.696 0.17 162.48 / 30%);
+    background: oklch(0.75 0.15 165 / 30%);
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   UTILITÁRIOS DO SISTEMA
+   ════════════════════════════════════════════════════════════════════ */
+
+/* Grid de blueprint — a assinatura do "instrumento". Linhas de 1px a cada
+   32px, quase invisíveis. Usar APENAS em fundos de hero/seções amplas. */
+@utility bg-blueprint {
+  background-image: linear-gradient(
+      to right,
+      oklch(1 0 0 / 2.5%) 1px,
+      transparent 1px
+    ),
+    linear-gradient(to bottom, oklch(1 0 0 / 2.5%) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Label técnica: 11px uppercase espaçada — padrão para rótulos de métricas */
+@utility text-label {
+  font-size: 11px;
+  line-height: 1.35;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Entrada de seção: fade + rise 400ms ease-out. Escalonar com
+   [animation-delay:80ms], [animation-delay:160ms], ... */
+@utility animate-rise {
+  animation: fp-rise 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Shimmer de skeleton — varredura de luz sutil sobre bg-muted */
+@utility animate-shimmer {
+  background-image: linear-gradient(
+    100deg,
+    transparent 40%,
+    oklch(1 0 0 / 6%) 50%,
+    transparent 60%
+  );
+  background-size: 200% 100%;
+  background-position: 120% 0;
+  animation: fp-shimmer 1.8s linear infinite;
+}
+
+@keyframes fp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fp-shimmer {
+  to {
+    background-position: -120% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+  .animate-shimmer {
+    animation: none;
   }
 }
