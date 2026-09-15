@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from routes.portfolio import router as portfolio_router
 from routes.range_stats import router as range_stats_router
 from routes.simulate import router as simulate_router
+from routes.strategy_lab import router as strategy_lab_router
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +64,7 @@ app.add_middleware(
 app.include_router(portfolio_router, prefix="/api/portfolio", tags=["Portfolio"])
 app.include_router(simulate_router, prefix="/api/simulate", tags=["Simulator"])
 app.include_router(range_stats_router, prefix="/api/range-stats", tags=["RangeStats"])
+app.include_router(strategy_lab_router, prefix="/api/strategy-lab", tags=["StrategyLab"])
 
 
 @app.get("/health")
