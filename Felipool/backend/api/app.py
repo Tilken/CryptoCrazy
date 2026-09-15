@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from routes.mint import router as mint_router
 from routes.portfolio import router as portfolio_router
 from routes.range_stats import router as range_stats_router
 from routes.simulate import router as simulate_router
@@ -65,6 +66,7 @@ app.include_router(portfolio_router, prefix="/api/portfolio", tags=["Portfolio"]
 app.include_router(simulate_router, prefix="/api/simulate", tags=["Simulator"])
 app.include_router(range_stats_router, prefix="/api/range-stats", tags=["RangeStats"])
 app.include_router(strategy_lab_router, prefix="/api/strategy-lab", tags=["StrategyLab"])
+app.include_router(mint_router, prefix="/api/mint", tags=["Mint"])
 
 
 @app.get("/health")

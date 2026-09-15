@@ -11,6 +11,7 @@ const LINKS = [
   { href: "/", label: "Home" },
   { href: "/simulator", label: "Simulator" },
   { href: "/lab", label: "Lab" },
+  { href: "/montar", label: "Montar" },
   { href: "/portfolio", label: "Portfolio" },
 ] as const;
 
