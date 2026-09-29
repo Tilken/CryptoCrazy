@@ -88,25 +88,51 @@ _SHARING_FITNESS_THRESHOLD = 0.0 # So arquiva genomas com fitness acima disto
 _BEHAVIOR_FINGERPRINT_BINS = 32  # Numero de bins de equity-curve para fingerprint
 _BEHAVIOR_THRESHOLD = 0.15       # Hamming-dist minimo p/ admitir no top-K diverso
 
-# Bounds ranges para normalizacao (precomputado)
+# Bounds ranges para normalizacao (precomputado), indexado por n_dims.
+# Fase 0: o DE do genoma v3 normaliza vetores de 8; os caminhos de
+# diversidade/top-K normalizam vetores de 44 montados do dict do genoma.
+_bounds_by_len: dict = {}
 _bounds_ranges: Optional[np.ndarray] = None
 
 
-def _init_bounds_ranges():
-    """Inicializa _bounds_ranges de forma thread-safe. Chamar antes do DE."""
+def _init_bounds_ranges(keys: Optional[list] = None):
+    """
+    Pre-computa (mins, ranges) para normalizacao, indexado por DIMENSAO.
+
+    Fase 0 2026-09-29: antes era um unico global montado sobre GENOME_KEYS (44).
+    O genoma v3 busca 8 dimensoes, e `_normalize_vec` estourava com
+    `operands could not be broadcast together with shapes (8,) (44,)`. A
+    excecao acontecia DENTRO de um worker do ThreadPoolExecutor e o scipy a
+    reembalava como "The map-like callable must be of the form f(func,
+    iterable)..." — mensagem que esconde por completo a causa real.
+
+    Indexar por dimensao resolve o conflito de forma estavel: o DE normaliza
+    vetores de 8, enquanto os caminhos de diversidade/top-K normalizam vetores
+    de 44 montados do dict do genoma. Ambos coexistem.
+    """
     global _bounds_ranges
-    bounds = [(GENOME_BOUNDS[k][0], GENOME_BOUNDS[k][1]) for k in GENOME_KEYS]
-    mins = np.array([b[0] for b in bounds])
-    maxs = np.array([b[1] for b in bounds])
-    _bounds_ranges = np.stack([mins, maxs - mins])  # [mins, ranges]
+    ks = list(keys) if keys else list(GENOME_KEYS)
+    for key_set in ({len(ks): ks}, {len(GENOME_KEYS): list(GENOME_KEYS)}):
+        for n, kl in key_set.items():
+            mins = np.array([GENOME_BOUNDS[k][0] for k in kl], dtype=float)
+            maxs = np.array([GENOME_BOUNDS[k][1] for k in kl], dtype=float)
+            _bounds_by_len[n] = np.stack([mins, maxs - mins])
+    # Compat: _bounds_ranges continua apontando para o conjunto em busca.
+    _bounds_ranges = _bounds_by_len[len(ks)]
 
 
 def _normalize_vec(vec: np.ndarray) -> np.ndarray:
-    """Normaliza vetor para [0, 1] usando bounds do genoma (pré-computado)."""
-    br = _bounds_ranges
+    """Normaliza vetor para [0, 1] usando os bounds da dimensao correspondente."""
+    vec = np.asarray(vec, dtype=float)
+    br = _bounds_by_len.get(len(vec))
     if br is None:
-        _init_bounds_ranges()
-        br = _bounds_ranges
+        if len(vec) == len(GENOME_KEYS):
+            _init_bounds_ranges(GENOME_KEYS)
+            br = _bounds_by_len.get(len(vec))
+        if br is None:
+            # Dimensao desconhecida: devolve como esta em vez de estourar dentro
+            # de um worker (onde a excecao vira uma mensagem ilegivel do scipy).
+            return vec
     mins, ranges = br[0], br[1]
     ranges = np.where(ranges < 1e-10, 1.0, ranges)
     return (vec - mins) / ranges
@@ -883,7 +909,7 @@ async def run_evolution(
             task_archive = []
             task_physics_cache = {}
             _archive_counter = 0
-            _init_bounds_ranges()
+            _init_bounds_ranges(evolvable_keys)
 
             # Pre-compute ALL physics base blocks (genome-independent)
             # Elimina lazy computation overhead — nenhum genoma paga custo de primeiro acesso
