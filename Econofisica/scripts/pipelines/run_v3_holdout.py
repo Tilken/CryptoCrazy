@@ -105,7 +105,18 @@ async def evolve_and_validate(symbol: str) -> dict:
             generations=GENERATIONS,
             capital=CAPITAL,
             position_size=POSITION_SIZE,
-            wf_config=WalkForwardConfig(n_windows=5, aggregation="mean"),
+            # Fase 0 2026-09-29: SEM walk-forward na evolucao.
+            # Em modo WF o fitness aplica floors de trade POR JANELA
+            # (_MIN_TRADES_WF_HARD_REJECT=3, _MIN_TRADES_WF_FLOOR=8). A
+            # estrategia faz ~18-27 trades em 770 dias; com 5 janelas isso da
+            # 2-5 trades por janela de teste, batendo no hard-reject, e o
+            # fitness virava -1.0 para praticamente toda a populacao — DE sem
+            # gradiente. Foi o que produziu o genoma degenerado de 3 trades na
+            # primeira leva v3. O turnover baixo que a v2 buscou e
+            # estruturalmente incompativel com WF de 5 janelas.
+            # O trabalho out-of-sample fica com WFM/MC/SPP/CPCV na validacao e,
+            # sobretudo, com o HOLDOUT TRANCADO.
+            wf_config=None,
             evolvable_keys=EVOLVABLE_KEYS_V3,
             frozen_params=FROZEN_V3,
         )

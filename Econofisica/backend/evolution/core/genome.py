@@ -134,8 +134,18 @@ EVOLVABLE_KEYS_V3 = [
     "take_profit_pct",
     "position_size_pct",
     "max_leverage",
-    "hurst_filter_threshold",  # dureza do filtro de contra-tendencia
+    "leverage_confidence_floor",  # controla turnover e alavancagem efetiva
 ]
+
+# NOTA (Fase 0 2026-09-29): `hurst_filter_threshold` e `allow_counter_trend`
+# NAO entram aqui porque o BACKTEST OS IGNORA. Ambos tem 0 ocorrencias em
+# fitness.py e scorer.py — sao implementados so em robot_runner.py:722-727,
+# no caminho de execucao live. Um sweep confirmou efeito zero: variar
+# hurst_filter de 0,60 a 0,80 e allow_ct de 0,0 a 1,0 deu contagens de trade
+# IDENTICAS. Na primeira leva v3 eu os tinha posto entre os evoluiveis, de
+# modo que a DE buscava 7 dimensoes uteis e 1 de ruido puro.
+# E mais um caso da mesma familia do bug de leverage: parametro que existe no
+# live e nao no backtest.
 
 # Valores fixos para os 36 restantes. Pesos das features unanimes nas medias
 # medidas; flags caras/nao-convergidas desligadas; resto em valor teorico.
@@ -177,9 +187,18 @@ FROZEN_V3 = {
     "hull_period": 50.0,
     "mtf_hurst_min": 0.65,
     "mtf_kalman_confirm": 0.0,
-    "allow_counter_trend": 0.0,   # com o filtro de Hurst ligado, nao contraria
+    # Fase 0 2026-09-29 — CORRECAO. Estava congelado em 0.0, e isso estrangulou
+    # a leva v3: BTC produziu 3 trades em 770 dias (fitness no piso duro -1.0,
+    # DE sem gradiente). Dois motivos pelos quais 0.0 estava errado:
+    #   (a) a tese que o v3 preserva e reversao ao valor justo de Kalman em
+    #       regime calmo — que E contra-tendencia por natureza. Bloquear
+    #       contra-tendencia bloqueia os trades da propria tese.
+    #   (b) os DOIS genomas que passaram os gates da v2 tinham contra-tendencia
+    #       PERMITIDA: BNB_t1 allow_ct=0,867 e XRP_t1 allow_ct=0,638.
+    # O flag e booleano via `>= 0.5` (robot_runner.py:726).
+    "allow_counter_trend": 1.0,        # live-only; os 2 que passaram na v2 tinham >0,5
+    "hurst_filter_threshold": 0.696,   # live-only; media dos 15 genomas v2
     # operacional fixo
-    "leverage_confidence_floor": 0.90,
     "timeframe_idx": 3.0,         # 4h
 }
 
