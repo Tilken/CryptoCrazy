@@ -395,6 +395,7 @@ def _de_objective(vec: np.ndarray, df, macro_df, capital, position_size, wf_wind
             macro_df=macro_df, bubble_context=bubble_ctx,
             oi_aligned=oi_data, global_physics_cache=physics_cache,
             timeframe=tf,
+            train_split=ctx.get("train_split", 0.70) if ctx else 0.70,
         )
     elif cpcv_paths:
         result = evaluate_genome_cpcv(
@@ -439,6 +440,7 @@ def _de_objective(vec: np.ndarray, df, macro_df, capital, position_size, wf_wind
             timeframe=tf,
             dfs_by_tf=ctx.get("dfs_by_tf"),
             native_tf=ctx.get("native_tf", "15"),
+            train_split=ctx.get("train_split", 0.70) if ctx else 0.70,
         )
 
     # --- Fitness Sharing + Behavioral Diversity (2026-05-08 rewrite) ---
@@ -743,6 +745,7 @@ async def run_evolution(
     lock_params: Optional[Dict[str, float]] = None,
     evolvable_keys: Optional[list] = None,
     frozen_params: Optional[Dict[str, float]] = None,
+    train_split: float = 0.70,
 ) -> None:
     """
     Roda evolucao Multi-Timeframe (MTF) em background.
@@ -997,6 +1000,7 @@ async def run_evolution(
                 "cpcv_paths": cpcv_paths,
                 "evolvable_keys": evolvable_keys,
                 "frozen_params": frozen_params,
+                "train_split": train_split,
                 "db_save_fn": db_save_fn,
                 "loop": loop,
                 "bubble_context": bubble_context,

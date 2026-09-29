@@ -119,6 +119,18 @@ async def evolve_and_validate(symbol: str) -> dict:
             wf_config=None,
             evolvable_keys=EVOLVABLE_KEYS_V3,
             frozen_params=FROZEN_V3,
+            # Fase 0 2026-09-29: fitness na janela de treino INTEIRA.
+            # `evaluate_genome` usava split 70/30 e media so os ultimos 30%
+            # (231 dias), onde a estrategia faz ~12 trades — abaixo de
+            # _MIN_TRADES_FLOOR=30, logo fitness = -1.0 para TODA a populacao.
+            # Medido no genoma vencedor do run 2:
+            #   ultimos  30% -> 12 trades, fitness -1.0000
+            #   ultimos  50% -> 20 trades, fitness -1.0000
+            #   ultimos  70% -> 30 trades, fitness -0.0597
+            #   janela 100%  -> 43 trades, fitness +0.0035
+            # A DE estava otimizando uma CONSTANTE. O trabalho out-of-sample
+            # nao precisa desse split interno: existe o HOLDOUT TRANCADO.
+            train_split=0.0,
         )
     )
     while not evo.done():
