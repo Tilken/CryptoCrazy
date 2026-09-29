@@ -106,6 +106,33 @@ def funding_per_bar(bar_minutes: float) -> float:
         return 0.0
 
 
+def _resolve_n_trials(explicit: Optional[int] = None) -> int:
+    """
+    Nº de avaliações já feitas pela busca, para a correção de multiple testing
+    do DSR.
+
+    Fase 0 2026-09-29 — BUG. Isto era lido APENAS do thread-local
+    `engine._de_context.current`, que o engine seta na thread PRINCIPAL. As
+    avaliações rodam em workers de um ThreadPoolExecutor, onde o thread-local
+    NAO esta setado, entao caia sempre no default n_trials=1 — isto e, a
+    correcao de multiple testing do DSR NUNCA se aplicava durante a evolucao.
+
+    Efeito medido no genoma f8e1b5a2 do run 4 (BTC, 22 trades, 440 avaliacoes):
+        n_trials=1   -> DSR 0.9494   <- o que era reportado (JSON: 0.9893)
+        n_trials=440 -> DSR 0.0000   <- o valor correto
+    Ou seja, o gate "DSR >= 0.95" continuava passando de graca mesmo depois de
+    corrigidas as unidades. Agora o engine passa n_trials explicitamente.
+    """
+    if explicit is not None and explicit >= 1:
+        return int(explicit)
+    try:
+        from backend.evolution.core.engine import _de_context
+
+        return int((getattr(_de_context, "current", None) or {}).get("_n_evals", 1))
+    except Exception:
+        return 1
+
+
 def _dof_param_count(fallback: int = _DOF_BASE_PARAMS) -> int:
     """Nº de parâmetros que a evolução corrente está de fato buscando."""
     try:
@@ -857,6 +884,7 @@ def _evaluate_single_window(
     global_physics_cache: Optional[dict] = None,
     wf_window_mode: bool = False,
     return_equity: bool = False,
+    n_trials_explicit: Optional[int] = None,
     timeframe: str = "15m",
     dfs_by_tf: Optional[dict] = None,
     native_tf: str = "15",
@@ -1274,11 +1302,7 @@ def _evaluate_single_window(
         # genomas v2 passaram o gate "DSR>=0,95" com DSR=1,0 tendo Sortino
         # walk-forward negativo. Recalculado consistente, os 15 dão 0,0000.
         r_arr = np.array(trade_returns, dtype=float)
-        try:
-            from backend.evolution.core.engine import _de_context
-            n_trials = (getattr(_de_context, "current", None) or {}).get("_n_evals", 1)
-        except ImportError:
-            n_trials = 1
+        n_trials = _resolve_n_trials(n_trials_explicit)
         skew_r = float(np.mean(((r_arr - r_arr.mean()) / max(r_arr.std(), 1e-10))**3)) if len(r_arr) > 2 else 0.0
         kurt_r = float(np.mean(((r_arr - r_arr.mean()) / max(r_arr.std(), 1e-10))**4) - 3.0) if len(r_arr) > 3 else 0.0
         dsr = _compute_deflated_sharpe(
@@ -1429,6 +1453,7 @@ def _evaluate_single_window_fast(
     global_physics_cache: Optional[dict] = None,
     wf_window_mode: bool = False,
     return_equity: bool = False,
+    n_trials_explicit: Optional[int] = None,
     timeframe: str = "15m",
     dfs_by_tf: Optional[dict] = None,
     native_tf: str = "15",
@@ -1682,11 +1707,7 @@ def _evaluate_single_window_fast(
 
         # DSR
         r_arr = np.array(trade_returns, dtype=float)
-        try:
-            from backend.evolution.core.engine import _de_context
-            n_trials = (getattr(_de_context, "current", None) or {}).get("_n_evals", 1)
-        except ImportError:
-            n_trials = 1
+        n_trials = _resolve_n_trials(n_trials_explicit)
         skew_r = float(np.mean(((r_arr - r_arr.mean()) / max(r_arr.std(), 1e-10))**3)) if len(r_arr) > 2 else 0.0
         kurt_r = float(np.mean(((r_arr - r_arr.mean()) / max(r_arr.std(), 1e-10))**4) - 3.0) if len(r_arr) > 3 else 0.0
         # Fase 0: Sharpe POR OBSERVAÇÃO (mesma escala do E[max SR]).
@@ -1822,11 +1843,12 @@ def evaluate_genome(
     timeframe: str = "15m",
     dfs_by_tf: Optional[dict] = None,
     native_tf: str = "15",
+    n_trials_explicit: Optional[int] = None,
 ) -> FitnessResult:
     """
     Avalia um genoma com split único (backward compatible).
 
-    70% treino / 30% OOS.
+    train_split=0.70 -> avalia os ultimos 30%. train_split=0.0 -> janela inteira.
     """
     n = len(df)
     split_idx = int(n * train_split)
@@ -1844,6 +1866,7 @@ def evaluate_genome(
         timeframe=timeframe,
         dfs_by_tf=dfs_by_tf,
         native_tf=native_tf,
+        n_trials_explicit=n_trials_explicit,
     )
 
 

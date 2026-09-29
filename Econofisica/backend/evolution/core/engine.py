@@ -396,6 +396,10 @@ def _de_objective(vec: np.ndarray, df, macro_df, capital, position_size, wf_wind
             oi_aligned=oi_data, global_physics_cache=physics_cache,
             timeframe=tf,
             train_split=ctx.get("train_split", 0.70) if ctx else 0.70,
+            # n_trials via ctx (arg explicito): o thread-local _de_context nao
+            # existe nos workers do ThreadPoolExecutor, e por isso a correcao de
+            # multiple testing do DSR nunca se aplicava.
+            n_trials_explicit=max(1, int(ctx.get("_n_evals", 1))) if ctx else 1,
         )
     elif cpcv_paths:
         result = evaluate_genome_cpcv(
@@ -441,6 +445,10 @@ def _de_objective(vec: np.ndarray, df, macro_df, capital, position_size, wf_wind
             dfs_by_tf=ctx.get("dfs_by_tf"),
             native_tf=ctx.get("native_tf", "15"),
             train_split=ctx.get("train_split", 0.70) if ctx else 0.70,
+            # n_trials via ctx (arg explicito): o thread-local _de_context nao
+            # existe nos workers do ThreadPoolExecutor, e por isso a correcao de
+            # multiple testing do DSR nunca se aplicava.
+            n_trials_explicit=max(1, int(ctx.get("_n_evals", 1))) if ctx else 1,
         )
 
     # --- Fitness Sharing + Behavioral Diversity (2026-05-08 rewrite) ---
