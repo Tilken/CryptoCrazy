@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import List, Tuple, Literal
+import math
 import random
 
 
@@ -116,14 +117,41 @@ def generate_cpcv_alt_folds(total_bars: int, cfg: CpcvAltConfig) -> List[CpcvAlt
     return folds
 
 
-def cfg_from_settings():
+def purge_blocks_for(purge_days: float, total_days: float, n_blocks: int) -> int:
+    """
+    Converte purge em DIAS para purge em BLOCOS, usando o tamanho real do bloco.
+
+    Fase 0 (2026-09-28) — bug corrigido. Antes era
+        max(1, round(purge_days / 30 * 1.0))
+    que devolvia 1 para QUALQUER purge_days entre 1 e 44: o setting
+    ECONO_VALIDATION_PURGE_DAYS era inerte. Pior, o divisor 30 era um tamanho
+    de bloco hardcoded que nao correspondia ao real (730d/24 = 30,4d na v2;
+    950d/24 = 39,6d agora).
+
+    A purga tem granularidade de bloco, entao qualquer purge_days menor que o
+    tamanho do bloco ainda da 1 bloco — mas agora isso e uma consequencia
+    explicita da aritmetica, e purge_days maiores escalam de verdade.
+    """
+    if n_blocks <= 0 or total_days <= 0:
+        return 1
+    block_days = total_days / n_blocks
+    if block_days <= 0:
+        return 1
+    return max(1, int(math.ceil(float(purge_days) / block_days)))
+
+
+def cfg_from_settings(total_days: float | None = None, n_blocks: int = 24):
     """Constrói CpcvAltConfig a partir de backend.config.settings."""
     from backend.config.settings import settings
+    if total_days is None:
+        total_days = float(settings.evolution_days_default)
     return CpcvAltConfig(
-        n_blocks=24,
+        n_blocks=n_blocks,
         n_folds=int(settings.validation_folds),
         mode=settings.validation_mode,
-        purge_blocks=max(1, int(round(settings.validation_purge_days / 30 * 1.0))),  # purge em blocos ~ purge_days/block_days
+        purge_blocks=purge_blocks_for(
+            settings.validation_purge_days, total_days, n_blocks
+        ),
         seed=42,
     )
 
@@ -175,9 +203,16 @@ def evaluate_genome_cpcv(
             "oos_trades": oos_trades,
             "oos_sharpe_mean": sum(oos_sharpe_vals) / max(1, len(oos_sharpe_vals)),
         })
-    # Gate: survived if mean_pnl > -2% no fold E max_dd < 25%
+    # Gate (Fase 0, 2026-09-28): exige PnL OOS POSITIVO no fold.
+    #
+    # O critério original era `oos_pnl_mean > -2.0`, isto é "nao perde mais que
+    # 2% por bloco". Uma estrategia perdendo 1,9% por bloco passava em 8/8
+    # folds. Foi exatamente assim que os 5 robos v1 "sobreviveram 8/8" ao gate
+    # de walk-forward recente enquanto TODOS tinham PnL medio negativo
+    # (-0,42% a -1,19% por janela de 7 dias). Um gate que aprova perdedores
+    # nao e um gate.
     survived = sum(1 for r in results
-                   if r["oos_pnl_mean"] > -2.0 and r["oos_dd_max"] < 25.0)
+                   if r["oos_pnl_mean"] > 0.0 and r["oos_dd_max"] < 25.0)
     survival_rate = survived / max(1, len(results))
     return {
         "config": {
@@ -188,5 +223,6 @@ def evaluate_genome_cpcv(
         "survived": survived,
         "total_folds": len(results),
         "survival_rate": round(survival_rate, 4),
+        "gate_criterion": "oos_pnl_mean > 0 AND oos_dd_max < 25%",
         "pass_gate": survival_rate >= 0.70,
     }
