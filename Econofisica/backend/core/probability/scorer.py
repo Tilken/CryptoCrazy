@@ -51,6 +51,17 @@ class ScorerWeights:
     w_tfi: float = 0.5        # Trade Flow Imbalance (favorece lado agressor)
     w_vpin: float = -0.4      # VPIN (alta toxicidade penaliza P_win)
     w_oi: float = 0.3         # Open Interest (confirmação de tendência)
+    # Tier 7: Ising (Econofísica 2.0)
+    # Convention (2026-05-14 fix): f_ising is HIGH when market is healthy (low
+    # herding) and NEGATIVE under strong herding. So w_ising_chi POSITIVE means
+    # "trust the signal more when the market isn't bandwagoning."
+    w_ising_chi: float = 0.5  # Higher = stronger penalty when ising_chi is high
+    # HIGH-10 fix (2026-04-16): Levy penalty weight was hardcoded 1.0 in `score()`,
+    # dominating the logit whenever alpha < 2 (very common in crypto). Now it's
+    # a configurable attribute, defaulting to 1.0 to preserve prior behavior.
+    # Can be reduced (e.g. 0.3) to stop the penalty from overwhelming other features,
+    # or promoted to a genome parameter in a future dimensionality bump.
+    w_levy: float = 1.0       # Lévy-tail risk penalty weight
 
 
 class TradeScorer:
@@ -94,8 +105,11 @@ class TradeScorer:
         f_vol = float(np.clip(-(vol_ratio - 1.0), -1.0, 1.0))
         f_stability = float(np.clip(regime_stability * 2 - 1, -1.0, 1.0))
 
-        # Penalidade por Lévy tail pesado (α < 2 → caudas extremas frequentes)
-        levy_tail = float(features.get("levy_tail", 3.0))
+        # Penalidade por Lévy tail pesado (α < 2 → caudas extremas frequentes).
+        # Default 2.0 = neutro (stable Cauchy boundary). Antes era 3.0 (sem
+        # penalty) — mas com clip[-1, 0] o default produzia (2-3)/2=-0.5 →
+        # penalty espúria de -w_levy*0.5 sempre que feature não calculada.
+        levy_tail = float(features.get("levy_tail", 2.0))
         levy_penalty = float(np.clip((2.0 - levy_tail) / 2.0, -1.0, 0.0))
 
         # ── Novas features (astronomia / oceanografia) ──────────────────────
@@ -142,6 +156,18 @@ class TradeScorer:
 
         f_vpin = float(np.clip(-vpin, -1.0, 0.0)) # Apenas penaliza
 
+        # ── Ising Model (Tier 7) ────────────────────────────────────────────
+        # f_ising: high when market is healthy (low herding), negative when
+        # there is strong herding (ising_chi close to 1).
+        #
+        # Default 0.5 = neutral when feature is missing or use_ising disabled.
+        # Earlier default 0.0 gave a bogus full bonus (f_ising=+1) every time
+        # the feature wasn't computed — observed in 2026-05-15 forensic on
+        # bots that had use_ising < 0.5: contribution +1.9 favoring trades
+        # that had no business being opened.
+        ising_chi = float(features.get("ising_susceptibility", 0.5))
+        f_ising = float(np.clip(1.0 - 2.0 * ising_chi, -1.0, 1.0))
+
         return {
             "f_hurst": f_hurst,
             "f_entropy": f_entropy,
@@ -158,6 +184,7 @@ class TradeScorer:
             "f_tfi": f_tfi,
             "f_vpin": f_vpin,
             "f_oi": f_oi,
+            "f_ising": f_ising,
         }
 
     def score(self, features: dict, action: str) -> tuple:
@@ -180,6 +207,7 @@ class TradeScorer:
         w = self.weights
         f = self._extract_features(features, action)
 
+        # HIGH-10: levy_penalty now uses configurable w.w_levy instead of hardcoded 1.0
         logit = (
             w.w0
             + w.w_hurst * f["f_hurst"]
@@ -188,7 +216,7 @@ class TradeScorer:
             + w.w_dfa * f["f_dfa"]
             + w.w_vol * f["f_vol"]
             + w.w_stability * f["f_stability"]
-            + 1.0 * f["levy_penalty"]
+            + w.w_levy * f["levy_penalty"]
             + w.w_tsallis * f["f_tsallis"]
             + w.w_lyapunov * f["f_lyapunov"]
             + w.w_psd * f["f_psd"]
@@ -197,8 +225,11 @@ class TradeScorer:
             + w.w_tfi * f["f_tfi"]
             + w.w_vpin * f["f_vpin"]
             + w.w_oi * f["f_oi"]
+            + w.w_ising_chi * f["f_ising"]
         )
 
+        if not np.isfinite(logit):
+            logit = 0.0
         p_win = _sigmoid(logit)
 
         contributions = {
@@ -217,6 +248,7 @@ class TradeScorer:
             "tfi": round(w.w_tfi * f["f_tfi"], 4),
             "vpin": round(w.w_vpin * f["f_vpin"], 4),
             "oi": round(w.w_oi * f["f_oi"], 4),
+            "ising": round(w.w_ising_chi * f["f_ising"], 4),
         }
 
         return round(float(p_win), 4), contributions
@@ -224,6 +256,17 @@ class TradeScorer:
     def update_weights(self, trade_outcomes: list, learning_rate: float = 0.01):
         """
         Atualiza pesos via gradient descent com base em trades históricos.
+
+        HIGH-11 fix (2026-04-16):
+          Previously we used `p_win_predicted` (recorded at trade-open time) as
+          the prediction inside the gradient. But `p_win_predicted` reflects
+          weights as they were when that trade was entered — not the current
+          weights being updated. After the first few updates, the gradient
+          `(y - p_old)` was computed against the wrong model, creating a
+          systematic bias that degraded convergence.
+
+          Correct SGD: recompute `p` with the CURRENT weights for each sample
+          (this is stochastic gradient descent in the proper sense).
 
         Args:
             trade_outcomes: Lista de {features, action, outcome (0 ou 1), p_win_predicted}
@@ -238,13 +281,37 @@ class TradeScorer:
             features = outcome_data.get("features", {})
             action = outcome_data.get("action", "hold")
             y = float(outcome_data.get("outcome", 0))
-            p = float(outcome_data.get("p_win_predicted", 0.5))
 
             if action == "hold":
                 continue
 
             f = self._extract_features(features, action)
-            error = y - p  # Gradiente do log-likelihood binário
+
+            # HIGH-11: recompute p using CURRENT weights (not the stale one
+            # stored at trade-open time). Matches the logit formula in score().
+            logit = (
+                w.w0
+                + w.w_hurst * f["f_hurst"]
+                + w.w_entropy * f["f_entropy"]
+                + w.w_kalman * f["f_kalman"]
+                + w.w_dfa * f["f_dfa"]
+                + w.w_vol * f["f_vol"]
+                + w.w_stability * f["f_stability"]
+                + w.w_levy * f["levy_penalty"]
+                + w.w_tsallis * f["f_tsallis"]
+                + w.w_lyapunov * f["f_lyapunov"]
+                + w.w_psd * f["f_psd"]
+                + w.w_autocorr * f["f_autocorr"]
+                + w.w_obi * f["f_obi"]
+                + w.w_tfi * f["f_tfi"]
+                + w.w_vpin * f["f_vpin"]
+                + w.w_oi * f["f_oi"]
+                + w.w_ising_chi * f["f_ising"]
+            )
+            if not np.isfinite(logit):
+                logit = 0.0
+            p = _sigmoid(logit)
+            error = y - p  # Gradiente do log-likelihood binário (com p atualizado)
 
             w.w0 += learning_rate * error
             w.w_hurst += learning_rate * error * f["f_hurst"]
@@ -253,6 +320,7 @@ class TradeScorer:
             w.w_dfa += learning_rate * error * f["f_dfa"]
             w.w_vol += learning_rate * error * f["f_vol"]
             w.w_stability += learning_rate * error * f["f_stability"]
+            w.w_levy += learning_rate * error * f["levy_penalty"]
             w.w_tsallis += learning_rate * error * f["f_tsallis"]
             w.w_lyapunov += learning_rate * error * f["f_lyapunov"]
             w.w_psd += learning_rate * error * f["f_psd"]
@@ -261,6 +329,7 @@ class TradeScorer:
             w.w_tfi += learning_rate * error * f["f_tfi"]
             w.w_vpin += learning_rate * error * f["f_vpin"]
             w.w_oi += learning_rate * error * f["f_oi"]
+            w.w_ising_chi += learning_rate * error * f["f_ising"]
 
         logger.info(f"Pesos atualizados com {len(trade_outcomes)} trades")
 
@@ -274,6 +343,8 @@ class TradeScorer:
             "w_lyapunov": w.w_lyapunov, "w_psd": w.w_psd,
             "w_autocorr": w.w_autocorr,
             "w_obi": w.w_obi, "w_tfi": w.w_tfi, "w_vpin": w.w_vpin, "w_oi": w.w_oi,
+            "w_ising_chi": w.w_ising_chi,
+            "w_levy": w.w_levy,  # HIGH-10
         }
 
     def load_weights_dict(self, d: dict):
@@ -294,3 +365,5 @@ class TradeScorer:
         w.w_tfi = float(d.get("w_tfi", w.w_tfi))
         w.w_vpin = float(d.get("w_vpin", w.w_vpin))
         w.w_oi = float(d.get("w_oi", w.w_oi))
+        w.w_ising_chi = float(d.get("w_ising_chi", w.w_ising_chi))
+        w.w_levy = float(d.get("w_levy", w.w_levy))  # HIGH-10

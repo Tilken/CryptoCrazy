@@ -11,6 +11,7 @@ Endpoints:
 import logging
 from typing import Optional, List
 
+import numpy as np
 from fastapi import APIRouter, HTTPException, Query, Depends, BackgroundTasks
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -137,18 +138,27 @@ async def get_klines(
     if df.empty:
         raise HTTPException(status_code=404, detail=f"Sem dados para {symbol} {interval}")
 
-    # Converte para lista de dicts
-    candles = []
-    for ts, row in df.iterrows():
-        candles.append({
-            "timestamp": int(row["timestamp"]),
-            "time": int(row["timestamp"] // 1000),  # segundos (para lightweight-charts)
-            "open": row["open"],
-            "high": row["high"],
-            "low": row["low"],
-            "close": row["close"],
-            "volume": row["volume"],
-        })
+    # MED-14: iterrows é ~10-100x mais lento que conversão vetorial.
+    ts_arr = df["timestamp"].to_numpy(dtype="int64")
+    candles = [
+        {
+            "timestamp": int(ts),
+            "time": int(ts // 1000),
+            "open": float(o),
+            "high": float(h),
+            "low": float(l),
+            "close": float(c),
+            "volume": float(v),
+        }
+        for ts, o, h, l, c, v in zip(
+            ts_arr,
+            df["open"].to_numpy(),
+            df["high"].to_numpy(),
+            df["low"].to_numpy(),
+            df["close"].to_numpy(),
+            df["volume"].to_numpy(),
+        )
+    ]
 
     return {
         "symbol": symbol.upper(),
@@ -255,16 +265,27 @@ async def get_klines_from_central(
             detail=f"Central sem dados para {symbol} {interval}. Baixe a base 5m primeiro.",
         )
     df = df.tail(limit)
-    candles = []
-    for ts, row in df.iterrows():
-        tms = int(row["timestamp"])  # central devolve em ms
-        candles.append({
-            "timestamp": tms,
-            "time": tms // 1000,
-            "open": float(row["open"]),
-            "high": float(row["high"]),
-            "low": float(row["low"]),
-            "close": float(row["close"]),
-            "volume": float(row.get("volume", 0)),
-        })
+    # MED-14: vetorizado via numpy arrays
+    ts_arr = df["timestamp"].to_numpy(dtype="int64")
+    has_volume = "volume" in df.columns
+    vol_arr = df["volume"].to_numpy() if has_volume else np.zeros(len(df))
+    candles = [
+        {
+            "timestamp": int(ts),
+            "time": int(ts) // 1000,
+            "open": float(o),
+            "high": float(h),
+            "low": float(l),
+            "close": float(c),
+            "volume": float(v),
+        }
+        for ts, o, h, l, c, v in zip(
+            ts_arr,
+            df["open"].to_numpy(),
+            df["high"].to_numpy(),
+            df["low"].to_numpy(),
+            df["close"].to_numpy(),
+            vol_arr,
+        )
+    ]
     return {"symbol": symbol.upper(), "interval": interval, "count": len(candles), "candles": candles}

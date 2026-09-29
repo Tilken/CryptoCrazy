@@ -12,7 +12,7 @@ import structlog
 
 from backend.config.settings import settings
 from backend.database.db import init_db
-from backend.api.routes import robots, data, backtest, ws, evolution, portfolio
+from backend.api.routes import robots, data, backtest, ws, evolution, portfolio, econophysics, production
 from backend.api.auth import router as auth_router, verify_token
 from backend.api.metrics import router as metrics_router, metrics_middleware
 from backend.core.logging_config import setup_logging, get_logger
@@ -24,18 +24,23 @@ logger = get_logger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Inicializa banco de dados e recupera robôs na startup."""
+    """Inicializa banco de dados, recupera robôs e starta o bot Telegram."""
     logger.info("database_init_started")
     await init_db()
     logger.info("database_init_completed", status="online")
-    
+
     # Auto-recovery de robôs ativos
     from backend.core.robot_runner import auto_recovery
     from backend.api.routes.robots import _db_save_trade
     await auto_recovery(_db_save_trade)
-    
+
+    # Telegram bot polling (no-op se token/chat_id não configurados)
+    from backend.core.telegram_bot import start_polling, stop_polling
+    start_polling()
+
     yield
     logger.info("server_shutdown_started")
+    await stop_polling()
 
 
 app = FastAPI(
@@ -93,6 +98,8 @@ app.include_router(data.router, prefix="/api", dependencies=[Depends(verify_toke
 app.include_router(backtest.router, prefix="/api", dependencies=[Depends(verify_token)])
 app.include_router(evolution.router, prefix="/api", dependencies=[Depends(verify_token)])
 app.include_router(portfolio.router, prefix="/api", dependencies=[Depends(verify_token)])
+app.include_router(econophysics.router, prefix="/api", dependencies=[Depends(verify_token)])
+app.include_router(production.router, prefix="/api", dependencies=[Depends(verify_token)])
 app.include_router(ws.router)  # WebSocket sem /api prefix
 
 
@@ -113,5 +120,23 @@ async def health():
 
 @app.get("/api/health")
 async def api_health():
-    """Health sob /api para o frontend testar conectividade (proxy em dev)."""
-    return {"status": "ok"}
+    """Health sob /api para o frontend testar conectividade (proxy em dev).
+
+    UX-02: includes summary fields so the Sidebar health widget can display
+    backend uptime, active robots, active evolutions and the dev-bypass flag
+    without additional round trips.
+    """
+    from backend.core import robot_runner
+    from backend.config.settings import settings as _settings
+    from backend.api.auth import _DEV_SECRET_KEY
+    try:
+        active_robots = len(robot_runner.list_active_robots())
+    except Exception:
+        active_robots = None
+    auth_bypass = _settings.secret_key == _DEV_SECRET_KEY
+    return {
+        "status": "ok",
+        "active_robots": active_robots,
+        "auth_bypass": auth_bypass,   # true ⇒ dev SECRET_KEY — never in prod
+        "version": "2.1.0",
+    }

@@ -1,8 +1,9 @@
 """
 Rotas CRUD de robôs + controle (start/stop/pause).
 """
+import asyncio
 import logging
-from typing import List, Optional
+from typing import Dict, List, Optional
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -18,6 +19,21 @@ from backend.config.settings import encrypt_api_key, decrypt_api_key
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/robots", tags=["robots"])
 
+# SEC-03: per-robot asyncio locks to serialize start/stop/pause decisions.
+# Without these, two concurrent POST /start requests for the same robot_id
+# can both observe `status == "stopped"` and both call `robot_runner.start_robot`,
+# creating ghost/duplicate tasks.
+_control_locks: Dict[str, asyncio.Lock] = {}
+
+
+def _get_control_lock(robot_id: str) -> asyncio.Lock:
+    """Get or create a per-robot lock for start/stop/pause serialization."""
+    lock = _control_locks.get(robot_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _control_locks[robot_id] = lock
+    return lock
+
 
 # ── Schemas Pydantic ──────────────────────────────────────────────────────────
 
@@ -25,7 +41,7 @@ class RobotCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     symbol: str = Field(..., examples=["BTCUSDT"])
     timeframe: str = Field("15m", examples=["1m", "5m", "15m", "1h", "4h", "1d"])
-    strategy: str = Field("kalman_fair", examples=["kalman_fair", "regime_filter", "combined"])
+    strategy: str = Field("combined", examples=["combined", "kalman_fair", "regime_filter"])
     strategy_params: dict = Field(default_factory=dict)
 
     position_size: float = Field(100.0, gt=0)
@@ -111,16 +127,26 @@ async def _db_save_trade(
     async with AsyncSessionLocal() as db:
         result = await db.execute(select(RobotModel).where(RobotModel.id == robot_id))
         robot = result.scalar_one_or_none()
-        if robot:
-            robot.capital_current = capital_current
-            robot.updated_at = datetime.now(timezone.utc)
+        if not robot:
+            # SEC-04: robot was deleted but the runner task is still alive.
+            # Skip persistence — do not create orphan TradeModel rows with
+            # empty symbol that would confuse downstream queries.
+            logger.error(
+                "[_db_save_trade] robot_id=%s not found in DB — runner task is stale. "
+                "Skipping trade persistence (trade_id=%s).",
+                robot_id, trade.get("id"),
+            )
+            return
 
-        # Salva trade se for fechamento
+        robot.capital_current = capital_current
+        robot.updated_at = datetime.now(timezone.utc)
+
+        # Salva trade se for fechamento (type != "open" e tem entry_price)
         if trade.get("type") != "open" and trade.get("entry_price"):
             db_trade = TradeModel(
                 id=trade.get("id"),
                 robot_id=robot_id,
-                symbol=robot.symbol if robot else "",
+                symbol=robot.symbol,
                 direction=trade.get("direction", ""),
                 entry_price=trade.get("entry_price", 0),
                 exit_price=trade.get("exit_price"),
@@ -134,8 +160,8 @@ async def _db_save_trade(
             )
             db.add(db_trade)
 
-        # Persiste score ao abrir posição
-        if score_record and robot:
+        # Persiste score ao abrir posição (robot já garantido non-None pelo early-return acima)
+        if score_record:
             row = TradeScoreHistory(
                 robot_id=robot_id,
                 symbol=robot.symbol,
@@ -273,77 +299,89 @@ async def delete_robot(robot_id: str, db: AsyncSession = Depends(get_db)):
 
 @router.post("/{robot_id}/start")
 async def start_robot(robot_id: str, db: AsyncSession = Depends(get_db)):
-    """Inicia um robô."""
-    result = await db.execute(select(RobotModel).where(RobotModel.id == robot_id))
-    robot = result.scalar_one_or_none()
-    if not robot:
-        raise HTTPException(status_code=404, detail="Robô não encontrado")
-    if robot.status == "active":
-        return {"message": "Robô já está ativo"}
+    """Inicia um robô. SEC-03: serializado por robot_id para evitar races."""
+    async with _get_control_lock(robot_id):
+        result = await db.execute(select(RobotModel).where(RobotModel.id == robot_id))
+        robot = result.scalar_one_or_none()
+        if not robot:
+            raise HTTPException(status_code=404, detail="Robô não encontrado")
+        if robot.status == "active":
+            return {"message": "Robô já está ativo"}
 
-    config = {
-        "id": robot.id,
-        "name": robot.name,
-        "symbol": robot.symbol,
-        "timeframe": robot.timeframe,
-        "strategy": robot.strategy,
-        "strategy_params": robot.strategy_params or {},
-        "position_size": robot.position_size,
-        "position_size_type": robot.position_size_type,
-        "stop_loss_pct": robot.stop_loss_pct,
-        "take_profit_pct": robot.take_profit_pct,
-        "max_daily_drawdown_pct": robot.max_daily_drawdown_pct,
-        "max_drawdown_pct": robot.max_drawdown_pct,
-        "mode": robot.mode,
-        "capital_initial": robot.capital_initial,
-        "capital_current": robot.capital_current,
-        "bybit_api_key": decrypt_api_key(robot.bybit_api_key) if robot.bybit_api_key else None,
-        "bybit_api_secret": decrypt_api_key(robot.bybit_api_secret) if robot.bybit_api_secret else None,
-        "ensemble_mode": robot.ensemble_mode or False,
-        "ensemble_genomes": robot.ensemble_genomes or [],
-    }
+        # Double-check against runner state (belt-and-suspenders): if the task
+        # is already registered there, our DB snapshot was stale.
+        if robot_id in robot_runner._running_robots and not robot_runner._running_robots[robot_id]["task"].done():
+            logger.warning("start_robot: robot %s already running in runner; syncing DB status", robot_id)
+            robot.status = "active"
+            robot.updated_at = datetime.now(timezone.utc)
+            await db.commit()
+            return {"message": "Robô já está ativo (sincronizado)"}
 
-    started = robot_runner.start_robot(config, _db_save_trade)
-    if not started:
-        raise HTTPException(status_code=500, detail="Falha ao iniciar robô")
+        config = {
+            "id": robot.id,
+            "name": robot.name,
+            "symbol": robot.symbol,
+            "timeframe": robot.timeframe,
+            "strategy": robot.strategy,
+            "strategy_params": robot.strategy_params or {},
+            "position_size": robot.position_size,
+            "position_size_type": robot.position_size_type,
+            "stop_loss_pct": robot.stop_loss_pct,
+            "take_profit_pct": robot.take_profit_pct,
+            "max_daily_drawdown_pct": robot.max_daily_drawdown_pct,
+            "max_drawdown_pct": robot.max_drawdown_pct,
+            "mode": robot.mode,
+            "capital_initial": robot.capital_initial,
+            "capital_current": robot.capital_current,
+            "bybit_api_key": decrypt_api_key(robot.bybit_api_key) if robot.bybit_api_key else None,
+            "bybit_api_secret": decrypt_api_key(robot.bybit_api_secret) if robot.bybit_api_secret else None,
+            "ensemble_mode": robot.ensemble_mode or False,
+            "ensemble_genomes": robot.ensemble_genomes or [],
+        }
 
-    robot.status = "active"
-    robot.updated_at = datetime.now(timezone.utc)
-    await db.commit()
+        started = robot_runner.start_robot(config, _db_save_trade)
+        if not started:
+            raise HTTPException(status_code=500, detail="Falha ao iniciar robô")
 
-    return {"message": f"Robô {robot.name} iniciado com sucesso"}
+        robot.status = "active"
+        robot.updated_at = datetime.now(timezone.utc)
+        await db.commit()
+
+        return {"message": f"Robô {robot.name} iniciado com sucesso"}
 
 
 @router.post("/{robot_id}/stop")
 async def stop_robot(robot_id: str, db: AsyncSession = Depends(get_db)):
-    """Para um robô."""
-    result = await db.execute(select(RobotModel).where(RobotModel.id == robot_id))
-    robot = result.scalar_one_or_none()
-    if not robot:
-        raise HTTPException(status_code=404, detail="Robô não encontrado")
+    """Para um robô. SEC-03: serializado por robot_id."""
+    async with _get_control_lock(robot_id):
+        result = await db.execute(select(RobotModel).where(RobotModel.id == robot_id))
+        robot = result.scalar_one_or_none()
+        if not robot:
+            raise HTTPException(status_code=404, detail="Robô não encontrado")
 
-    robot_runner.stop_robot(robot_id)
-    robot.status = "stopped"
-    robot.updated_at = datetime.now(timezone.utc)
-    await db.commit()
+        robot_runner.stop_robot(robot_id)
+        robot.status = "stopped"
+        robot.updated_at = datetime.now(timezone.utc)
+        await db.commit()
 
-    return {"message": f"Robô {robot.name} parado"}
+        return {"message": f"Robô {robot.name} parado"}
 
 
 @router.post("/{robot_id}/pause")
 async def pause_robot(robot_id: str, db: AsyncSession = Depends(get_db)):
-    """Pausa um robô (mantém posição aberta)."""
-    result = await db.execute(select(RobotModel).where(RobotModel.id == robot_id))
-    robot = result.scalar_one_or_none()
-    if not robot:
-        raise HTTPException(status_code=404, detail="Robô não encontrado")
+    """Pausa um robô (mantém posição aberta). SEC-03: serializado por robot_id."""
+    async with _get_control_lock(robot_id):
+        result = await db.execute(select(RobotModel).where(RobotModel.id == robot_id))
+        robot = result.scalar_one_or_none()
+        if not robot:
+            raise HTTPException(status_code=404, detail="Robô não encontrado")
 
-    robot_runner.pause_robot(robot_id)
-    robot.status = "paused"
-    robot.updated_at = datetime.now(timezone.utc)
-    await db.commit()
+        robot_runner.pause_robot(robot_id)
+        robot.status = "paused"
+        robot.updated_at = datetime.now(timezone.utc)
+        await db.commit()
 
-    return {"message": f"Robô {robot.name} pausado"}
+        return {"message": f"Robô {robot.name} pausado"}
 
 
 # ── Kill-Switch Global ────────────────────────────────────────────────────────
@@ -356,23 +394,98 @@ async def kill_switch(db: AsyncSession = Depends(get_db)):
     Uso de emergencia — para todos os loops de trading ativos
     e atualiza status no banco para 'stopped'.
     """
-    stopped_ids = robot_runner.stop_all_robots()
-
-    # Atualiza status no banco
-    if stopped_ids:
-        for rid in stopped_ids:
-            result = await db.execute(select(RobotModel).where(RobotModel.id == rid))
-            robot = result.scalar_one_or_none()
-            if robot:
-                robot.status = "stopped"
-                robot.updated_at = datetime.now(timezone.utc)
-        await db.commit()
-
+    # stop_all_robots já sincroniza DB internamente (Fix C). Mantemos esta
+    # rota como wrapper de API para chamadas manuais.
+    stopped_ids = await robot_runner.stop_all_robots()
     logger.warning(f"KILL-SWITCH ativado: {len(stopped_ids)} robos parados")
     return {
         "message": f"Kill-switch ativado: {len(stopped_ids)} robôs parados",
         "stopped_robots": stopped_ids,
     }
+
+
+# ── Circuit Breaker ───────────────────────────────────────────────────────────
+
+@router.get("/{robot_id}/circuit-breaker")
+async def get_circuit_breaker(robot_id: str, db: AsyncSession = Depends(get_db)):
+    """Retorna o status atual do circuit breaker de um robo."""
+    result = await db.execute(select(RobotModel).where(RobotModel.id == robot_id))
+    robot = result.scalar_one_or_none()
+    if not robot:
+        raise HTTPException(status_code=404, detail="Robo nao encontrado")
+
+    cb = robot_runner.get_robot_circuit_breaker(robot_id)
+    if cb is None:
+        # Robot not running — return NORMAL with static data
+        return {
+            "tier": "NORMAL",
+            "position_scale": 1.0,
+            "can_open_new": True,
+            "must_close_all": False,
+            "reason": "Robo inativo",
+            "capital_initial": robot.capital_initial,
+            "capital_current": robot.capital_current,
+            "daily_pnl": 0.0,
+        }
+    return cb
+
+
+# ── Strategy Health / Decay ───────────────────────────────────────────────────
+
+@router.get("/{robot_id}/health")
+async def get_robot_health(robot_id: str):
+    """Returns strategy health/decay report."""
+    state = robot_runner._running_robots.get(robot_id)
+    if not state or "decay_detector" not in state:
+        raise HTTPException(404, "Robot not found or no decay detector")
+
+    report = state["decay_detector"].evaluate()
+    return {
+        "robot_id": robot_id,
+        "status": report.status.value,
+        "cusum": {
+            "signal": report.cusum_signal,
+            "value": round(report.cusum_value, 4),
+            "threshold": report.cusum_threshold,
+        },
+        "sortino": {
+            "rolling": round(report.rolling_sortino, 4),
+            "baseline": round(report.sortino_baseline, 4),
+            "zscore": round(report.sortino_zscore, 4),
+        },
+        "drawdown": {
+            "current_pct": round(report.current_drawdown_pct, 2),
+            "max_backtest_pct": round(report.max_backtest_dd_pct, 2),
+            "breach": report.dd_breach,
+        },
+        "trade_frequency": {
+            "current_per_day": round(report.trade_frequency, 2),
+            "expected_per_day": round(report.expected_frequency, 2),
+            "ratio": round(report.frequency_ratio, 2),
+        },
+        "time_to_decay": report.time_to_decay,
+        "reason": report.reason,
+        "recommendations": report.recommendations,
+        "timestamp": report.timestamp.isoformat(),
+    }
+
+
+# ── Slippage Report ──────────────────────────────────────────────────────────
+
+@router.get("/{robot_id}/slippage-report")
+async def get_slippage_report(robot_id: str):
+    """Returns execution quality metrics for a running robot."""
+    state = robot_runner._running_robots.get(robot_id)
+    if not state:
+        raise HTTPException(404, "Robot not running")
+
+    executor = state.get("executor")
+    if not executor:
+        raise HTTPException(404, "No executor found")
+
+    report = executor.get_slippage_report()
+    report["robot_id"] = robot_id
+    return report
 
 
 # ── Trades e Logs ─────────────────────────────────────────────────────────────

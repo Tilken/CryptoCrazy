@@ -10,9 +10,14 @@ Usa entropia de Shannon como filtro secundário:
   - Alta entropia reforça regime aleatório (sair do mercado)
   - Baixa entropia reforça regime estruturado (operar)
 """
+import logging
+from typing import Optional
+
 import numpy as np
 import pandas as pd
 from .base import BaseStrategy, Signal
+
+logger = logging.getLogger(__name__)
 
 
 class RegimeFilterStrategy(BaseStrategy):
@@ -54,7 +59,12 @@ class RegimeFilterStrategy(BaseStrategy):
         return "random"
 
     def compute(self, df: pd.DataFrame) -> Signal:
-        hurst_window = self.params["hurst_window"]
+        # Defensive int casts (2026-05-15): genomes evolved by DE expose these
+        # fields as floats. If a caller passes the raw genome dict as
+        # strategy_params (instead of `StrategyGenome.get_strategy_params()`),
+        # we'd otherwise crash on `prices[-188.0:]` etc.
+        hurst_window = int(self.params["hurst_window"])
+        entropy_window = int(self.params["entropy_window"])
         if not self.validate_df(df, hurst_window + 20):
             return Signal(action="hold", reason="Dados insuficientes para cálculo de Hurst")
 
@@ -63,7 +73,7 @@ class RegimeFilterStrategy(BaseStrategy):
 
         # Calcula Hurst e Entropia no ponto atual
         current_H = self.hurst_exponent(prices[-hurst_window:])
-        current_entropy = self.shannon_entropy(returns[-self.params["entropy_window"]:])
+        current_entropy = self.shannon_entropy(returns[-entropy_window:])
 
         regime = self._classify_regime(current_H, current_entropy)
 
@@ -103,7 +113,7 @@ class RegimeFilterStrategy(BaseStrategy):
                     "hull_period": hull_period,
                 })
 
-                confidence = 0.7 * (current_H - self.params["hurst_trend_threshold"]) / 0.4
+                confidence = max(0.0, min(1.0, 0.7 * (current_H - self.params["hurst_trend_threshold"]) / 0.4))
 
                 # HMA virou para cima e preco acima do HMA
                 if hma_now > hma_prev and current_price > hma_now:
@@ -129,8 +139,8 @@ class RegimeFilterStrategy(BaseStrategy):
                 )
             else:
                 # SMA crossover classico
-                fast = self.params["trend_fast_ma"]
-                slow = self.params["trend_slow_ma"]
+                fast = int(self.params["trend_fast_ma"])
+                slow = int(self.params["trend_slow_ma"])
                 if len(prices) < slow + 2:
                     return Signal(action="hold", reason="Dados insuficientes para MAs", indicators=indicators)
 
@@ -169,7 +179,7 @@ class RegimeFilterStrategy(BaseStrategy):
 
         # ── Regime Mean-Reverting: operar nos extremos ───────────────────────
         if regime == "mean_reverting":
-            lookback = self.params["meanrev_lookback"]
+            lookback = int(self.params["meanrev_lookback"])
             window_prices = prices[-lookback:]
             mean_price = float(np.mean(window_prices))
             std_price = float(np.std(window_prices))
@@ -186,7 +196,7 @@ class RegimeFilterStrategy(BaseStrategy):
                 "z_score": round(z_score, 3),
             })
 
-            confidence = min(1.0, (self.params["hurst_meanrev_threshold"] - current_H) / 0.4)
+            confidence = max(0.0, min(1.0, (self.params["hurst_meanrev_threshold"] - current_H) / 0.4))
 
             if z_score < -1.5:
                 return Signal(
@@ -210,3 +220,158 @@ class RegimeFilterStrategy(BaseStrategy):
             )
 
         return Signal(action="hold", reason="Sem sinal", indicators=indicators)
+
+
+# ══════════════════════════════════════════════════════════════════
+# HMM Regime Detector — 3-state Hidden Markov Model
+# ══════════════════════════════════════════════════════════════════
+
+class HMMRegimeDetector:
+    """
+    Hidden Markov Model regime detector with 3 states:
+      0 = Low Volatility / Mean Reverting
+      1 = Normal / Trending
+      2 = High Volatility / Crisis
+
+    Uses hmmlearn GaussianHMM on returns + volatility features.
+    Returns regime probabilities and a risk multiplier.
+    """
+
+    def __init__(self, n_states: int = 3, lookback: int = 252, refit_interval: int = 50):
+        """
+        MED-10: `refit_interval` controla quantos NOVOS bars sao necessarios entre
+        refits completos. Em paper trading (tick a tick), refit completo do HMM
+        com n_iter=200 era chamado todas as vezes — o fix cacheia o modelo e
+        recalibra apenas a cada N bars.
+        """
+        self.n_states = n_states
+        self.lookback = lookback
+        self.refit_interval = max(1, int(refit_interval))
+        self._model = None
+        self._state_map = {}  # Maps HMM states to semantic labels
+        self._state_to_risk: dict = {}
+        self._scaler_mean: Optional[np.ndarray] = None
+        self._scaler_std: Optional[np.ndarray] = None
+        self._last_fit_len: int = 0   # length of close_arr at last full fit
+        self._labels = ["low_vol", "normal", "high_vol"]
+
+    def fit_and_predict(self, close_arr: np.ndarray, window: int = 20) -> dict:
+        """
+        Fit HMM on recent data and predict current regime.
+
+        Returns:
+            {
+                "regime": "low_vol" | "normal" | "high_vol",
+                "regime_id": 0 | 1 | 2,
+                "probabilities": [p_low, p_normal, p_high],
+                "risk_multiplier": 0.25 | 0.5 | 1.0,
+                "fitted": True | False
+            }
+        """
+        default = {
+            "regime": "normal", "regime_id": 1,
+            "probabilities": [0.0, 1.0, 0.0],
+            "risk_multiplier": 1.0, "fitted": False
+        }
+
+        if len(close_arr) < max(self.lookback, 50):
+            return default
+
+        try:
+            from hmmlearn.hmm import GaussianHMM
+        except ImportError:
+            logger.warning("hmmlearn not installed — using default regime")
+            return default
+
+        try:
+            # Prepare features: returns + rolling vol
+            prices = close_arr[-self.lookback:]
+            returns = np.diff(np.log(np.maximum(prices, 1e-10)))
+
+            if len(returns) < 30:
+                return default
+
+            # Rolling volatility (20-bar)
+            vol = np.array([np.std(returns[max(0, i - window):i])
+                           for i in range(1, len(returns) + 1)])
+
+            # Stack features: [returns, vol]
+            X = np.column_stack([returns, vol])
+
+            labels = self._labels
+
+            # MED-10 fix: refit only every `refit_interval` new bars. If we have
+            # a cached model and the dataset hasn't grown much, reuse fit params.
+            need_fit = (
+                self._model is None
+                or abs(len(close_arr) - self._last_fit_len) >= self.refit_interval
+            )
+
+            if need_fit:
+                X_mean = X.mean(axis=0)
+                X_std = X.std(axis=0)
+                X_std[X_std < 1e-10] = 1.0
+                X_scaled = (X - X_mean) / X_std
+
+                model = GaussianHMM(
+                    n_components=self.n_states,
+                    covariance_type="diag",
+                    n_iter=200,
+                    random_state=42,
+                    tol=1e-4,
+                )
+                model.fit(X_scaled)
+
+                hidden_states = model.predict(X_scaled)
+
+                # Map states to semantic labels by mean volatility
+                state_vols = {}
+                for s in range(self.n_states):
+                    mask = hidden_states == s
+                    state_vols[s] = float(np.mean(vol[mask])) if mask.sum() > 0 else 0.0
+
+                sorted_states = sorted(state_vols.keys(), key=lambda s: state_vols[s])
+                risk_mults = [1.0, 0.75, 0.25]
+                state_to_label = {}
+                state_to_risk = {}
+                for i, s in enumerate(sorted_states):
+                    idx = min(i, len(labels) - 1)
+                    state_to_label[s] = labels[idx]
+                    state_to_risk[s] = risk_mults[idx]
+
+                # Cache everything for fast path on subsequent ticks
+                self._model = model
+                self._state_map = state_to_label
+                self._state_to_risk = state_to_risk
+                self._scaler_mean = X_mean
+                self._scaler_std = X_std
+                self._last_fit_len = len(close_arr)
+            else:
+                model = self._model
+                state_to_label = self._state_map
+                state_to_risk = self._state_to_risk
+                X_mean = self._scaler_mean
+                X_std = self._scaler_std
+                X_scaled = (X - X_mean) / X_std
+
+            # Predict current state probabilities only (no refit)
+            state_probs = model.predict_proba(X_scaled[-1:].reshape(1, -1))[0]
+            current_state = int(np.argmax(state_probs))
+
+            # Reorder probabilities to [low_vol, normal, high_vol]
+            ordered_probs = [0.0] * self.n_states
+            for s in range(self.n_states):
+                label = state_to_label[s]
+                idx = labels.index(label)
+                ordered_probs[idx] = float(state_probs[s])
+
+            return {
+                "regime": state_to_label[current_state],
+                "regime_id": labels.index(state_to_label[current_state]),
+                "probabilities": ordered_probs,
+                "risk_multiplier": state_to_risk[current_state],
+                "fitted": True,
+            }
+        except Exception as e:
+            logger.warning(f"HMM fit failed: {e}")
+            return default

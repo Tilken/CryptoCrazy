@@ -44,6 +44,9 @@ class TradingEnv(gym.Env):
         self.current_step = 50  # Warmup para features
         self.position = 0  # 0: Flat, 1: Long, 2: Short
         self.entry_price = 0.0
+        # V4 fix: track entry balance and margin for correct short PnL
+        self._entry_balance = self.initial_balance
+        self._margin = 0.0
         
         self.history = []
         
@@ -115,13 +118,18 @@ class TradingEnv(gym.Env):
             self.position = action
             if self.position != 0:
                 self.entry_price = current_price
+                self._entry_balance = self.balance  # V4 fix: save balance before commission
+                self._margin = self.balance
                 self.balance -= self.balance * self.commission # Taxa de abertura
-        
+
         # Atualizar Net Worth (valor nocional)
         if self.position == 1:
             self.net_worth = self.balance * (current_price / self.entry_price)
         elif self.position == 2:
-            self.net_worth = self.balance * (2 - current_price / self.entry_price)
+            # V4 fix: correct short PnL = (entry - current) * quantity
+            quantity = self._entry_balance / self.entry_price
+            pnl = (self.entry_price - current_price) * quantity
+            self.net_worth = self.balance + max(0, pnl)
         else:
             self.net_worth = self.balance
             

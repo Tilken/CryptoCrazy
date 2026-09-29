@@ -182,23 +182,38 @@ class PhysicsFeatures:
 
         sorted_returns = np.sort(abs_returns)[::-1]
         k = max(5, int(len(sorted_returns) * tail_pct))
-        k = min(k, len(sorted_returns) - 1)
+        k = min(k, len(sorted_returns) - 2)  # H6 fix: k+1-th order stat as threshold
 
-        X_k = sorted_returns[k]
-        if X_k <= 0:
+        if k < 2:
             return 3.0
 
-        top_k = sorted_returns[:k]
-        log_ratios = np.log(top_k / X_k)
-
-        if len(log_ratios) == 0 or np.mean(log_ratios) <= 0:
+        # Hill estimator: α = k / Σ log(X_i / X_{k+1}) for i=1..k
+        X_threshold = sorted_returns[k]  # (k+1)-th order statistic
+        if X_threshold <= 0:
             return 3.0
 
-        hill_alpha = 1.0 / np.mean(log_ratios)
+        top_k = sorted_returns[:k]  # top k observations (excluding threshold)
+        log_ratios = np.log(top_k / X_threshold)
+
+        # Hill estimator: alpha = k / sum(log(X_i / X_threshold))
+        sum_log = np.sum(log_ratios)
+        if len(log_ratios) == 0 or sum_log < 1e-10:
+            return 3.0  # default (normal distribution has alpha -> inf)
+
+        hill_alpha = len(log_ratios) / sum_log
         return float(np.clip(hill_alpha, 0.5, 10.0))
 
+    # Annualization factors per timeframe (F2 fix)
+    ANNUALIZATION_FACTORS = {
+        "1d": 252,
+        "4h": 252 * 6,       # 6 candles of 4h per day
+        "1h": 252 * 24,      # 24 candles per day
+        "15m": 252 * 96,     # 96 candles per day
+        "5m": 252 * 288,     # 288 candles per day
+    }
+
     @staticmethod
-    def volatility_regime(prices: np.ndarray) -> VolatilityRegime:
+    def volatility_regime(prices: np.ndarray, timeframe: str = "1h") -> VolatilityRegime:
         """
         Detecta regime de volatilidade via volatilidade realizada multi-janela.
 
@@ -211,6 +226,7 @@ class PhysicsFeatures:
 
         Args:
             prices: Array de preços de fechamento
+            timeframe: Timeframe dos dados para annualização correta
 
         Returns:
             VolatilityRegime com vol_ratio, vols individuais e regime detectado
@@ -220,9 +236,12 @@ class PhysicsFeatures:
 
         returns = np.diff(np.log(prices + 1e-10))
 
-        vol_5 = float(np.std(returns[-5:]) * np.sqrt(252) if len(returns) >= 5 else 0.0)
-        vol_20 = float(np.std(returns[-20:]) * np.sqrt(252) if len(returns) >= 20 else 0.0)
-        vol_60 = float(np.std(returns[-60:]) * np.sqrt(252) if len(returns) >= 60 else 0.0)
+        # F2 fix: correct annualization factor per timeframe
+        ann_factor = PhysicsFeatures.ANNUALIZATION_FACTORS.get(timeframe, 252 * 24)
+
+        vol_5 = float(np.std(returns[-5:]) * np.sqrt(ann_factor) if len(returns) >= 5 else 0.0)
+        vol_20 = float(np.std(returns[-20:]) * np.sqrt(ann_factor) if len(returns) >= 20 else 0.0)
+        vol_60 = float(np.std(returns[-60:]) * np.sqrt(ann_factor) if len(returns) >= 60 else 0.0)
 
         if vol_60 < 1e-10:
             vol_ratio = 1.0
@@ -243,6 +262,60 @@ class PhysicsFeatures:
             vol_60=round(vol_60, 4),
             regime=regime,
         )
+
+    @staticmethod
+    def yang_zhang_volatility(open_arr: np.ndarray, high_arr: np.ndarray,
+                              low_arr: np.ndarray, close_arr: np.ndarray,
+                              window: int = 20,
+                              timeframe: str = "1h") -> float:
+        """
+        Yang-Zhang volatility estimator (2000).
+
+        14x more efficient than close-to-close, superior to Garman-Klass.
+        Uses overnight + intraday + Rogers-Satchell components.
+
+        sigma_YZ^2 = sigma_oj^2 + k * sigma_cj^2 + (1-k) * sigma_rs^2
+        where k = 0.34 / (1 + (n+1)/(n-1))
+
+        MED-09 fix: `timeframe` now parametrizes the annualization factor via
+        ANNUALIZATION_FACTORS. Previously hardcoded to 6048 (1h), which understated
+        annualized vol ~4x on 15m data and ~16x on 5m data.
+        """
+        if len(close_arr) < window + 1:
+            return 0.0
+
+        n = window
+        # Use last window+1 bars (need previous close for overnight)
+        o = open_arr[-(n+1):]
+        h = high_arr[-(n+1):]
+        l = low_arr[-(n+1):]
+        c = close_arr[-(n+1):]
+
+        # Overnight returns: log(open_t / close_{t-1})
+        log_oc = np.log(o[1:] / np.maximum(c[:-1], 1e-10))
+
+        # Close-to-open returns for sigma_oj
+        sigma_oj_sq = np.var(log_oc, ddof=1)
+
+        # Close-to-close returns for sigma_cj
+        log_cc = np.log(c[1:] / np.maximum(c[:-1], 1e-10))
+        sigma_cj_sq = np.var(log_cc, ddof=1)
+
+        # Rogers-Satchell intraday volatility
+        log_ho = np.log(h[1:] / np.maximum(o[1:], 1e-10))
+        log_hc = np.log(h[1:] / np.maximum(c[1:], 1e-10))
+        log_lo = np.log(l[1:] / np.maximum(o[1:], 1e-10))
+        log_lc = np.log(l[1:] / np.maximum(c[1:], 1e-10))
+        sigma_rs_sq = float(np.mean(log_ho * log_hc + log_lo * log_lc))
+        sigma_rs_sq = max(sigma_rs_sq, 0.0)  # Can't be negative
+
+        # Yang-Zhang combination
+        k = 0.34 / (1.0 + (n + 1) / max(n - 1, 1))
+        sigma_yz_sq = sigma_oj_sq + k * sigma_cj_sq + (1 - k) * sigma_rs_sq
+
+        # Annualize with timeframe-specific factor (fallback to 1h if unknown)
+        ann_factor = PhysicsFeatures.ANNUALIZATION_FACTORS.get(timeframe, 252 * 24)
+        return float(np.sqrt(max(sigma_yz_sq, 0.0) * ann_factor))
 
     @staticmethod
     def multi_scale_hurst(prices: np.ndarray) -> MultiScaleHurst:
@@ -323,8 +396,8 @@ class PhysicsFeatures:
 
         probs = probs / probs.sum()
 
-        if abs(q - 1.0) < 1e-5:
-            # Limite Shannon
+        if abs(q - 1.0) < 0.01:
+            # Limite Shannon (q → 1): evita cancelamento catastrófico em (1-Σp^q)/(q-1)
             s = float(-np.sum(probs * np.log(probs + 1e-10)))
             s_max = np.log(len(probs)) if len(probs) > 1 else 1.0
         else:
@@ -387,9 +460,10 @@ class PhysicsFeatures:
         emb = embedding[-max_pts:]
         n_pts = len(emb)
 
-        # Distâncias pairwise via broadcasting vetorizado
-        diff = emb[:, np.newaxis, :] - emb[np.newaxis, :, :]  # (n, n, d)
-        distances = np.sqrt(np.sum(diff ** 2, axis=2))          # (n, n)
+        # Distâncias pairwise — F4 fix: cdist is more memory-efficient than O(n²) broadcast
+        from scipy.spatial.distance import cdist
+        distances = cdist(emb, emb, metric='euclidean')
+        np.fill_diagonal(distances, np.inf)
 
         # Exclui vizinhos temporais (±5 passos) para evitar correlação trivial
         n_pts = len(emb)
@@ -397,8 +471,6 @@ class PhysicsFeatures:
             lo = max(0, idx - 5)
             hi = min(n_pts, idx + 6)
             distances[idx, lo:hi] = np.inf
-
-        np.fill_diagonal(distances, np.inf)
 
         min_idx = np.argmin(distances, axis=1)
         min_dist = distances[np.arange(n_pts), min_idx]
@@ -478,7 +550,9 @@ class PhysicsFeatures:
         freqs = np.fft.rfftfreq(n)
 
         # Frequências positivas (exclui DC e Nyquist)
-        valid = (freqs > 0.01) & (freqs < 0.45)
+        # M2 fix: cutoff adaptativo para séries curtas (min 3 ciclos completos)
+        min_freq = max(3.0 / n, 0.005)
+        valid = (freqs > min_freq) & (freqs < 0.45)
         if np.sum(valid) < 5:
             return 1.0
 
@@ -650,7 +724,133 @@ class PhysicsFeatures:
         illiq_norm = float(np.tanh(illiq_raw * 1e6))  # Escala para crypto (volumes altos)
         return float(np.clip(illiq_norm, 0.0, 1.0))
 
-    # ─── Microestrutura (Tier 0) ─────────────────────────────────────────────
+    # ─── Microestrutura — OHLCV Proxies ──────────────────────────────────────
+    # Estimam sinais de microestrutura a partir de dados de candle quando
+    # orderbook/trade tape reais não estão disponíveis (evolução/backtest).
+
+    @staticmethod
+    def obi_proxy(opens: np.ndarray, highs: np.ndarray, lows: np.ndarray, closes: np.ndarray, window: int = 5) -> float:
+        """
+        Order Book Imbalance estimado pela posição do corpo do candle no range.
+
+        Se close está perto de high → pressão de compra (bids dominam).
+        Se close está perto de low → pressão de venda (asks dominam).
+
+        obi_bar = (close - open) / (high - low)
+        Retorna média rolante das últimas `window` barras.
+
+        Returns:
+            obi: [-1, 1]
+        """
+        n = len(closes)
+        if n < 2:
+            return 0.0
+
+        w = min(window, n)
+        o = opens[-w:]
+        h = highs[-w:]
+        l = lows[-w:]
+        c = closes[-w:]
+
+        ranges = h - l
+        valid = ranges > 1e-10
+        if valid.sum() == 0:
+            return 0.0
+
+        obi_bars = np.where(valid, (c - o) / ranges, 0.0)
+        return float(np.clip(np.mean(obi_bars), -1.0, 1.0))
+
+    @staticmethod
+    def tfi_proxy(opens: np.ndarray, highs: np.ndarray, lows: np.ndarray, closes: np.ndarray, volumes: np.ndarray, window: int = 10) -> float:
+        """
+        Trade Flow Imbalance estimado por volume direcional.
+
+        Cada barra: se close > open → volume é "buy", senão "sell".
+        TFI = (buy_vol - sell_vol) / total_vol nas últimas `window` barras.
+
+        Returns:
+            tfi: [-1, 1]
+        """
+        n = min(len(closes), len(volumes))
+        if n < 2:
+            return 0.0
+
+        w = min(window, n)
+        o = opens[-w:]
+        c = closes[-w:]
+        v = volumes[-w:]
+
+        buy_mask = c >= o
+        buy_vol = float(np.sum(v[buy_mask]))
+        sell_vol = float(np.sum(v[~buy_mask]))
+        total = buy_vol + sell_vol
+
+        if total < 1e-10:
+            return 0.0
+
+        return float(np.clip((buy_vol - sell_vol) / total, -1.0, 1.0))
+
+    @staticmethod
+    def vpin_proxy_ohlcv(opens: np.ndarray, highs: np.ndarray, lows: np.ndarray, closes: np.ndarray, volumes: np.ndarray, window: int = 20) -> float:
+        """
+        VPIN estimado via decomposição de volume por posição do close no range.
+
+        buy_pct = (close - low) / (high - low)  (Bulk Volume Classification)
+        buy_vol = volume * buy_pct
+        sell_vol = volume * (1 - buy_pct)
+        vpin = mean(|buy_vol - sell_vol| / volume)
+
+        Referência: Easley, Lopez de Prado, O'Hara (2012).
+
+        Returns:
+            vpin: [0, 1]
+        """
+        n = min(len(closes), len(volumes))
+        if n < 2:
+            return 0.0
+
+        w = min(window, n)
+        h = highs[-w:]
+        l = lows[-w:]
+        c = closes[-w:]
+        v = volumes[-w:]
+
+        ranges = h - l
+        valid = (ranges > 1e-10) & (v > 1e-10)
+        if valid.sum() == 0:
+            return 0.0
+
+        buy_pct = np.where(valid, np.clip((c - l) / ranges, 0.0, 1.0), 0.5)
+        buy_vol = v * buy_pct
+        sell_vol = v * (1.0 - buy_pct)
+
+        imbalance = np.abs(buy_vol - sell_vol)
+        vpin_vals = np.where(v > 1e-10, imbalance / v, 0.0)
+
+        return float(np.clip(np.mean(vpin_vals[valid]), 0.0, 1.0))
+
+    @staticmethod
+    def oi_change_from_series(oi_array: Optional[np.ndarray], index: int) -> float:
+        """
+        Variação percentual de Open Interest entre bar atual e anterior.
+
+        Se oi_array não disponível, retorna 0.0 (graceful degradation).
+
+        Returns:
+            oi_change: float (tipicamente -0.1 a 0.1)
+        """
+        if oi_array is None or index < 1 or index >= len(oi_array):
+            return 0.0
+
+        prev = oi_array[index - 1]
+        curr = oi_array[index]
+
+        if prev < 1e-10:
+            return 0.0
+
+        return float(np.clip((curr - prev) / prev, -1.0, 1.0))
+
+    # ─── Microestrutura (Tier 0) — Real orderbook/trade data ──────────────────
 
     @staticmethod
     def order_book_imbalance(bids: List[List[float]], asks: List[List[float]], depth: int = 10) -> float:

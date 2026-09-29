@@ -7,6 +7,8 @@ Lógica:
   - Em regime TRENDING: usa cruzamento de MAs para seguir tendência
   - Em regime RANDOM: fica de fora
 """
+from typing import Optional
+
 import pandas as pd
 from .base import BaseStrategy, Signal
 from .kalman_fair import KalmanFairStrategy

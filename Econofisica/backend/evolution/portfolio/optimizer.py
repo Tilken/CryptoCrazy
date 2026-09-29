@@ -96,28 +96,42 @@ def optimize_inverse_variance(
     return {s: iv / total for s, iv in zip(symbols, inv_var)}
 
 
+def _nearest_positive_definite(A: np.ndarray) -> np.ndarray:
+    """Compute nearest positive-definite matrix (Higham 1988). P2 fix."""
+    B = (A + A.T) / 2  # Symmetrize
+    eigvals, eigvecs = np.linalg.eigh(B)
+    # Clip negative eigenvalues to epsilon
+    eigvals_clipped = np.maximum(eigvals, 1e-8)
+    return eigvecs @ np.diag(eigvals_clipped) @ eigvecs.T
+
+
 def optimize_risk_parity(
     returns_dict: Dict[str, np.ndarray],
-    max_iter: int = 100,
+    max_iter: int = 1000,
+    tol: float = 1e-8,
 ) -> Dict[str, float]:
     """
     Risk parity: cada ativo contribui igualmente para o risco total.
 
     Usa algoritmo iterativo de Maillard, Roncalli & Teiletche (2010).
+    P2 fix: uses Higham nearest PD matrix.
+    P4 fix: convergence check with fallback.
     """
     symbols = list(returns_dict.keys())
     n = len(symbols)
     cov = compute_covariance_matrix(returns_dict)
 
-    # Garante simetria e positiva-definida
+    # P2 fix: Nearest positive-definite matrix (Higham 1988)
     cov = (cov + cov.T) / 2
     eigvals = np.linalg.eigvalsh(cov)
-    if np.min(eigvals) < 0:
-        cov += np.eye(n) * (abs(np.min(eigvals)) + 1e-8)
+    if np.min(eigvals) < 1e-8:
+        cov = _nearest_positive_definite(cov)
 
     w = np.ones(n) / n  # Inicia com equal weight
 
-    for _ in range(max_iter):
+    converged = False
+    for iteration in range(max_iter):
+        w_prev = w.copy()
         sigma_w = cov @ w
         risk_contrib = w * sigma_w
         total_risk = np.sum(risk_contrib)
@@ -136,6 +150,15 @@ def optimize_risk_parity(
         if w_sum > 1e-10:
             w /= w_sum
 
+        # P4 fix: convergence check
+        if np.max(np.abs(w - w_prev)) < tol:
+            converged = True
+            break
+
+    if not converged:
+        logger.warning(f"risk_parity did not converge in {max_iter} iterations, using equal weight")
+        w = np.ones(n) / n
+
     return {s: float(w[i]) for i, s in enumerate(symbols)}
 
 
@@ -152,6 +175,12 @@ def optimize_min_variance(
     symbols = list(returns_dict.keys())
     n = len(symbols)
     cov = compute_covariance_matrix(returns_dict)
+
+    # P2 fix: Nearest positive-definite matrix (same as risk_parity)
+    cov = (cov + cov.T) / 2
+    eigvals = np.linalg.eigvalsh(cov)
+    if np.min(eigvals) < 1e-8:
+        cov = _nearest_positive_definite(cov)
 
     def objective(w):
         return float(w @ cov @ w)
@@ -174,11 +203,57 @@ def optimize_min_variance(
     return {s: float(w[i]) for i, s in enumerate(symbols)}
 
 
+def optimize_te_weighted(
+    returns_dict: Dict[str, np.ndarray],
+    te_matrix: Optional[Dict[str, Dict[str, float]]] = None,
+) -> Dict[str, float]:
+    """
+    TE-weighted portfolio: overweight 'influencers', underweight 'followers'.
+
+    Uses Transfer Entropy to identify leaders vs followers:
+    - Leader score = outgoing_TE / incoming_TE
+    - Starts from risk parity, then tilts 30% towards leaders.
+
+    Falls back to risk parity if TE matrix is unavailable.
+    """
+    symbols = list(returns_dict.keys())
+    n = len(symbols)
+
+    # Base: risk parity
+    base_weights = optimize_risk_parity(returns_dict)
+
+    if te_matrix is None or len(te_matrix) < 2:
+        return base_weights
+
+    # Compute leader scores
+    leader_scores = {}
+    for s in symbols:
+        outgoing = sum(te_matrix.get(s, {}).get(t, 0.0) for t in symbols if t != s)
+        incoming = sum(te_matrix.get(t, {}).get(s, 0.0) for t in symbols if t != s)
+        leader_scores[s] = outgoing / max(incoming, 1e-6)
+
+    # Tilt towards leaders (30% max tilt)
+    total_score = sum(leader_scores.values())
+    if total_score < 1e-10:
+        return base_weights
+
+    for s in symbols:
+        tilt = leader_scores[s] / (total_score / n)
+        base_weights[s] *= (0.7 + 0.3 * tilt)
+
+    # Renormalize
+    total = sum(base_weights.values())
+    if total < 1e-10:
+        return {s: 1.0 / n for s in symbols}
+    return {s: round(w / total, 4) for s, w in base_weights.items()}
+
+
 def build_portfolio(
     returns_dict: Dict[str, np.ndarray],
     method: str = "risk_parity",
     capital: float = 1000.0,
     periods_per_year: int = 252,
+    te_matrix: Optional[Dict[str, Dict[str, float]]] = None,
 ) -> PortfolioResult:
     """
     Constroi portfolio otimizado a partir de retornos por ativo.
@@ -223,6 +298,8 @@ def build_portfolio(
         weights = optimize_inverse_variance(returns_dict)
     elif method == "min_variance":
         weights = optimize_min_variance(returns_dict)
+    elif method == "te_weighted":
+        weights = optimize_te_weighted(returns_dict, te_matrix=te_matrix)
     else:  # risk_parity (default)
         weights = optimize_risk_parity(returns_dict)
 
@@ -252,6 +329,12 @@ def build_portfolio(
         corr_dict[si] = {}
         for j, sj in enumerate(symbols):
             corr_dict[si][sj] = round(float(corr[i][j]), 4)
+
+    # P5 fix: ensure weights always sum to 1.0
+    total_w = sum(weights.values())
+    if abs(total_w - 1.0) > 0.01:
+        logger.warning(f"Portfolio weights sum={total_w:.4f}, normalizing")
+        weights = {k: v / total_w for k, v in weights.items()}
 
     return PortfolioResult(
         weights={s: round(w, 4) for s, w in weights.items()},

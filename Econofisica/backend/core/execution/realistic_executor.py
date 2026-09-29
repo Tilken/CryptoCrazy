@@ -47,6 +47,8 @@ class RealisticExecutor(PaperExecutor):
         category: str = "linear"
     ):
         super().__init__(initial_capital)
+        self._slippage_model_pct = 0.0
+        self._fee_rate = 0.0
         self.category = category.lower()
         self.maker_fee = maker_fee if maker_fee is not None else self.MAKER_FEE
         self.taker_fee = taker_fee if taker_fee is not None else self.TAKER_FEE
@@ -123,12 +125,15 @@ class RealisticExecutor(PaperExecutor):
         """
         Calcula fee de transação.
 
+        Maker fee é negativo (rebate): trader RECEBE dinheiro.
+        Taker fee é positivo: trader PAGA.
+
         Returns:
-            (fee_amount, is_maker)
+            (fee_amount, is_maker) — fee_amount pode ser negativo (rebate)
         """
         is_maker = np.random.rand() < self.maker_probability
         fee_rate = self.maker_fee if is_maker else self.taker_fee
-        fee = notional * abs(fee_rate)
+        fee = notional * fee_rate  # Preserva sinal: negativo = rebate
         return fee, is_maker
 
     def execution_price(
@@ -172,9 +177,12 @@ class RealisticExecutor(PaperExecutor):
         self.total_slippage_cost += slippage_cost
 
         # Abre posição no preço real de execução
+        # CRIT-01 fix: pass _skip_internal_costs=True so PaperExecutor does NOT
+        # re-apply slippage or fee — RealisticExecutor handles both itself.
         result = super().open_position(
             direction, exec_price, position_size,
             position_size_type, stop_loss_pct, take_profit_pct,
+            _skip_internal_costs=True,
         )
 
         if result:
@@ -218,7 +226,11 @@ class RealisticExecutor(PaperExecutor):
         self.total_slippage_cost += slippage_cost
 
         # Fecha posição no preço real
-        trade = super().close_position(exec_price, reason, override_price=exec_price)
+        # CRIT-01 fix: skip parent's slippage/fee — RealisticExecutor priced them.
+        trade = super().close_position(
+            exec_price, reason, override_price=exec_price,
+            _skip_internal_costs=True,
+        )
 
         if trade:
             # Aplica fee de saída
@@ -245,14 +257,16 @@ class RealisticExecutor(PaperExecutor):
         if self.is_flat:
             return None
 
-        # Liquidacao forcada: equity insuficiente (margin call)
+        # Liquidacao forcada: equity total insuficiente (margin call).
+        # MED-02 fix: equity = capital livre + margem bloqueada (usdt_in) + PnL.
         pos = self.position
         if pos.direction == "long":
             unrealized = (current_price - pos.entry_price) * pos.quantity
         else:
             unrealized = (pos.entry_price - current_price) * pos.quantity
-        if self.capital + unrealized <= 0:
-            logger.warning(f"[Realistic] LIQUIDACAO FORCADA: equity={self.capital + unrealized:.2f}")
+        equity = self.capital + pos.usdt_in + unrealized
+        if equity <= 0:
+            logger.warning(f"[Realistic] LIQUIDACAO FORCADA: equity={equity:.2f}")
             return self.close_position(current_price, reason="liquidation", volume=volume)
 
         trigger = pos.check_stops(current_price, high, low)
@@ -288,9 +302,9 @@ class RealisticExecutor(PaperExecutor):
             "alpha": round(alpha, 4),
         }
 
-    def get_stats(self) -> dict:
+    def get_stats(self, current_price: float = None) -> dict:
         """Retorna stats expandidas com fees, slippage e funding."""
-        stats = super().get_stats()
+        stats = super().get_stats(current_price)
         stats.update({
             "total_fees": round(self.total_fees, 4),
             "total_slippage_cost": round(self.total_slippage_cost, 4),

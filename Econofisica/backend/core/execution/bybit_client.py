@@ -217,16 +217,87 @@ class BybitClient:
             logger.error(f"Erro OI {symbol}: {e}")
             return []
 
+    async def get_open_interest_historical(
+        self, symbol: str, interval: str = "5m", *, end_ms: int = None, limit: int = 200
+    ) -> List[Dict[str, Any]]:
+        """
+        Busca OI histórico com paginação via endTime.
+
+        Bybit /v5/market/open-interest retorna no máximo 200 registros por call.
+        Retorna lista de dicts: [{openInterest, timestamp}, ...] ordenados do mais
+        recente ao mais antigo.
+        """
+        time_map = {"5m": "5min", "15m": "15min", "30m": "30min", "1h": "1h", "4h": "4h", "1d": "1d"}
+        bybit_interval = time_map.get(interval, "5min")
+        params = {
+            "category": "linear",
+            "symbol": symbol,
+            "intervalTime": bybit_interval,
+            "limit": min(limit, 200),
+        }
+        if end_ms is not None:
+            params["endTime"] = str(end_ms)
+
+        try:
+            resp = await self._client.get(
+                f"{self.base_url}/v5/market/open-interest", params=params
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            if data.get("retCode") == 0:
+                return data["result"]["list"]
+            logger.error(f"Bybit OI historical erro: {data.get('retMsg')}")
+            return []
+        except Exception as e:
+            logger.error(f"Erro OI historical {symbol}: {e}")
+            return []
+
+    # ── Saldo (requer autenticação) ───────────────────────────────────────────
+
+    async def _fetch_wallet_balance(self) -> dict:
+        """Busca saldo total da conta (Unified Trading Account)."""
+        def _sync_balance():
+            from pybit.unified_trading import HTTP
+            session = HTTP(
+                api_key=self.api_key,
+                api_secret=self.api_secret,
+                testnet=(self.base_url == "https://api-testnet.bybit.com")
+            )
+            return session.get_wallet_balance(accountType="UNIFIED")
+        result = await asyncio.to_thread(_sync_balance)
+        if result["retCode"] == 0:
+            coins = result["result"]["list"]
+            if coins:
+                return coins[0]  # first account entry
+            return {}
+        raise Exception(f"Bybit API wallet erro: {result['retMsg']}")
+
+    async def get_wallet_balance(self) -> Optional[dict]:
+        """
+        Retorna info de saldo: {totalEquity, totalWalletBalance, ...}
+        Returns None if no API key or on error.
+        """
+        if not self.api_key or not self.api_secret:
+            return None
+        try:
+            return await self.cb_data.call(self._fetch_wallet_balance)
+        except Exception as e:
+            logger.error(f"Erro ao buscar saldo wallet: {e}")
+            return None
+
     # ── Posições (requer autenticação) ────────────────────────────────────────
 
     async def _fetch_positions(self, symbol: str) -> List[Dict[str, Any]]:
-        from pybit.unified_trading import HTTP
-        session = HTTP(
-            api_key=self.api_key,
-            api_secret=self.api_secret,
-            testnet=(self.base_url == "https://api-testnet.bybit.com")
-        )
-        result = session.get_positions(category="linear", symbol=symbol)
+        # E4 fix: wrap synchronous pybit calls in thread to avoid blocking event loop
+        def _sync_fetch():
+            from pybit.unified_trading import HTTP
+            session = HTTP(
+                api_key=self.api_key,
+                api_secret=self.api_secret,
+                testnet=(self.base_url == "https://api-testnet.bybit.com")
+            )
+            return session.get_positions(category="linear", symbol=symbol)
+        result = await asyncio.to_thread(_sync_fetch)
         if result["retCode"] == 0:
             return result["result"]["list"]
         else:
@@ -247,14 +318,14 @@ class BybitClient:
         if not self.api_key or not self.api_secret:
             return False
         
-        async def _set():
+        # E4 fix: wrap synchronous pybit calls in thread
+        def _sync_set():
             from pybit.unified_trading import HTTP
             session = HTTP(
                 api_key=self.api_key,
                 api_secret=self.api_secret,
                 testnet=(self.base_url == "https://api-testnet.bybit.com")
             )
-            # Bybit aceita leverage como string ou int
             lev_str = str(round(float(leverage), 2))
             result = session.set_leverage(
                 category="linear",
@@ -268,6 +339,9 @@ class BybitClient:
                 logger.error(f"Erro Bybit SetLeverage: {result['retMsg']}")
                 return False
 
+        async def _set():
+            return await asyncio.to_thread(_sync_set)
+
         try:
             return await self.cb_orders.call(_set)
         except Exception as e:
@@ -277,27 +351,30 @@ class BybitClient:
     # ── Ordens (requer autenticação) ─────────────────────────────────────────
 
     async def _execute_order(self, symbol: str, side: str, qty: float, order_type: str, price: Optional[float], stop_loss: Optional[float], take_profit: Optional[float]) -> Optional[dict]:
-        from pybit.unified_trading import HTTP
-        session = HTTP(
-            api_key=self.api_key,
-            api_secret=self.api_secret,
-            testnet=(self.base_url == "https://api-testnet.bybit.com")
-        )
-        params = {
-            "category": "linear",
-            "symbol": symbol,
-            "side": side,
-            "orderType": order_type,
-            "qty": str(qty),
-        }
-        if price and order_type == "Limit":
-            params["price"] = str(price)
-        if stop_loss:
-            params["stopLoss"] = str(stop_loss)
-        if take_profit:
-            params["takeProfit"] = str(take_profit)
+        # E4 fix: wrap synchronous pybit calls in thread to avoid blocking event loop
+        def _sync_order():
+            from pybit.unified_trading import HTTP
+            session = HTTP(
+                api_key=self.api_key,
+                api_secret=self.api_secret,
+                testnet=(self.base_url == "https://api-testnet.bybit.com")
+            )
+            params = {
+                "category": "linear",
+                "symbol": symbol,
+                "side": side,
+                "orderType": order_type,
+                "qty": str(qty),
+            }
+            if price and order_type == "Limit":
+                params["price"] = str(price)
+            if stop_loss:
+                params["stopLoss"] = str(stop_loss)
+            if take_profit:
+                params["takeProfit"] = str(take_profit)
+            return session.place_order(**params)
 
-        result = session.place_order(**params)
+        result = await asyncio.to_thread(_sync_order)
         if result["retCode"] == 0:
             return result["result"]
         else:

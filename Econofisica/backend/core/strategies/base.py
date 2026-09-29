@@ -8,6 +8,9 @@ import pandas as pd
 import numpy as np
 
 
+_VALID_ACTIONS = {"buy", "sell", "hold"}
+
+
 @dataclass
 class Signal:
     """Resultado de uma estratégia."""
@@ -15,6 +18,11 @@ class Signal:
     confidence: float = 0.0  # 0.0 a 1.0
     reason: str = ""
     indicators: dict = field(default_factory=dict)  # valores de debug
+
+    def __post_init__(self):
+        if self.action not in _VALID_ACTIONS:
+            self.action = "hold"
+        self.confidence = max(0.0, min(1.0, float(self.confidence)))
 
 
 @dataclass
@@ -157,7 +165,9 @@ class BaseStrategy(ABC):
 
         rs_vals = []
         for lag in lags:
-            sub = ts[:lag]
+            # CRIT-02 fix: use most recent `lag` points, not the first ones.
+            # Old code (ts[:lag]) made Hurst insensitive to recent data.
+            sub = ts[-lag:]
             mean = np.mean(sub)
             deviate = np.cumsum(sub - mean)
             R = np.max(deviate) - np.min(deviate)
@@ -175,7 +185,12 @@ class BaseStrategy(ABC):
         log_lags = np.log(np.array(lags)[valid])
         log_rs = np.log(rs_vals[valid])
         poly = np.polyfit(log_lags, log_rs, 1)
-        return float(np.clip(poly[0], 0.0, 1.0))
+        # Cap at 0.95 (not 1.0) to avoid numerical saturation. Hurst=1.0 was
+        # showing up frequently in trades that became forensic losses
+        # (2026-05-15): the R/S regression slope clipping to 1.0 inflated
+        # f_hurst = (H-0.5)*2 = +1.0 in the scorer, saturating the logit
+        # and producing false p_win ≈ 0.95 confidence.
+        return float(np.clip(poly[0], 0.0, 0.95))
 
     @staticmethod
     def rolling_hurst(prices: np.ndarray, window: int) -> np.ndarray:
@@ -195,12 +210,18 @@ class BaseStrategy(ABC):
         """
         if len(returns) < 10:
             return 1.0
-        hist, _ = np.histogram(returns, bins=bins, density=True)
-        hist = hist[hist > 0]
+        # CRIT-03 fix: density=True returns densities (can be >1), not probabilities.
+        # Shannon entropy formula needs probabilities that sum to 1.
+        hist, _ = np.histogram(returns, bins=bins, density=False)
+        total = hist.sum()
+        if total == 0:
+            return 1.0
+        probs = hist / total
+        probs = probs[probs > 0]
         max_entropy = np.log(bins)
         if max_entropy == 0:
             return 1.0
-        entropy = -np.sum(hist * np.log(hist + 1e-10))
+        entropy = -np.sum(probs * np.log(probs))
         return float(np.clip(entropy / max_entropy, 0.0, 1.0))
 
     @staticmethod

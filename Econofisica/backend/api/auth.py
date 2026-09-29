@@ -57,18 +57,53 @@ def decode_token(token: str) -> Optional[dict]:
 # Dependency para proteger endpoints
 # ---------------------------------------------------------------------------
 
+# SEC-02: ensure the "dev bypass" is logged loudly at startup AND per unique
+# client, so operators who accidentally deploy with the default secret_key
+# realize the API is wide-open to unauthenticated requests.
+_DEV_BYPASS_LOGGED_STARTUP = False
+_DEV_BYPASS_WARNED_CLIENTS: set = set()
+_DEV_SECRET_KEY = "dev-secret-key-change-in-production-min-32-chars!"
+
+
+def _log_dev_bypass_startup_once():
+    global _DEV_BYPASS_LOGGED_STARTUP
+    if _DEV_BYPASS_LOGGED_STARTUP:
+        return
+    _DEV_BYPASS_LOGGED_STARTUP = True
+    logger.warning(
+        "AUTH DEV-BYPASS ACTIVE: SECRET_KEY is the default dev value — "
+        "ALL requests are accepted without a token. "
+        "Do NOT deploy this way. Set SECRET_KEY in .env to a 32+ char random string."
+    )
+
+
 async def verify_token(
+    request: Request = None,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
 ) -> dict:
     """
     Dependency do FastAPI para verificar JWT.
 
     Se o token não estiver presente ou for inválido, retorna 401.
-    Em modo dev (secret_key padrão), aceita requests sem token.
+    Em modo dev (secret_key padrão), aceita requests sem token — mas loga
+    um warning para cada IP/User-Agent único, sinalizando o bypass.
     """
-    # Dev mode: se secret_key for o padrão, não exige token
-    if settings.secret_key == "dev-secret-key-change-in-production-min-32-chars!":
-        return {"sub": "dev", "mode": "dev"}
+    if settings.secret_key == _DEV_SECRET_KEY:
+        _log_dev_bypass_startup_once()
+        # Per-client warning (first time we see this caller)
+        try:
+            client_ip = request.client.host if request and request.client else "unknown"
+            ua = request.headers.get("user-agent", "") if request else ""
+            client_key = f"{client_ip}|{ua[:40]}"
+            if client_key not in _DEV_BYPASS_WARNED_CLIENTS:
+                _DEV_BYPASS_WARNED_CLIENTS.add(client_key)
+                logger.warning(
+                    "AUTH DEV-BYPASS: first request from %s accepted without token (default SECRET_KEY)",
+                    client_ip,
+                )
+        except Exception:
+            pass
+        return {"sub": "dev", "mode": "dev", "bypass": True}
 
     if not credentials:
         raise HTTPException(status_code=401, detail="Token não fornecido")

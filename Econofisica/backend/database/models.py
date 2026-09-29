@@ -17,6 +17,9 @@ def utcnow():
 
 class RobotModel(Base):
     __tablename__ = "robots"
+    __table_args__ = (
+        Index("ix_robots_symbol_status", "symbol", "status"),
+    )
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     name = Column(String, nullable=False)
@@ -96,6 +99,24 @@ class RobotLogModel(Base):
     robot = relationship("RobotModel", back_populates="logs")
 
 
+class MarketDataCacheModel(Base):
+    """Cache de candles OHLCV para qualquer timeframe."""
+    __tablename__ = "market_data_cache"
+    __table_args__ = (
+        Index("ix_mdc_sym_tf_ts", "symbol", "timeframe", "timestamp", unique=True),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    symbol = Column(String, nullable=False, index=True)
+    timeframe = Column(String, nullable=False, index=True)
+    timestamp = Column(Integer, nullable=False, index=True)
+    open = Column(Float, nullable=False)
+    high = Column(Float, nullable=False)
+    low = Column(Float, nullable=False)
+    close = Column(Float, nullable=False)
+    volume = Column(Float, nullable=False)
+
+
 class KlinesBase5mModel(Base):
     """
     Central de dados: apenas candles de 5 minutos (base para resample).
@@ -159,6 +180,16 @@ class StrategyGenomeModel(Base):
     __tablename__ = "strategy_genomes"
     __table_args__ = (
         Index("ix_genomes_evo_fitness", "evolution_run_id", "fitness"),
+        Index("ix_genomes_created_at", "created_at"),
+        # SEC-06: within a single evolution run, genome_id must be unique.
+        # Two rows with the same (evolution_run_id, genome_id) would break
+        # queries that expect `.scalar_one_or_none()` to return a unique result.
+        # Run migrate_genome_unique.py once on existing DBs before this ships.
+        Index(
+            "ix_genomes_run_genome_id_unique",
+            "evolution_run_id", "genome_id",
+            unique=True,
+        ),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
@@ -210,6 +241,19 @@ class SavedPortfolioModel(Base):
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 
 
+class OpenInterestModel(Base):
+    """Open Interest histórico em intervalos de 5 minutos (Bybit linear)."""
+    __tablename__ = "open_interest_5m"
+    __table_args__ = (
+        Index("ix_oi_sym_ts", "symbol", "timestamp", unique=True),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    symbol = Column(String, nullable=False, index=True)
+    timestamp = Column(Integer, nullable=False, index=True)
+    open_interest = Column(Float, nullable=False)
+
+
 class PinnedSymbolModel(Base):
     """Símbolos favoritados pelo gestor (Asset Manager - Tier 4)."""
     __tablename__ = "pinned_symbols"
@@ -217,4 +261,21 @@ class PinnedSymbolModel(Base):
     symbol = Column(String, primary_key=True)        # ex: XAUUSDT, BTCUSDT
     category = Column(String, default="crypto")      # crypto | commodity | forex
     is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=utcnow)
+
+
+class DecayReportModel(Base):
+    """Relatórios de decay/saúde de estratégia por robô."""
+    __tablename__ = "decay_reports"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    robot_id = Column(String, ForeignKey("robots.id"), nullable=False, index=True)
+    status = Column(String, nullable=False)  # green, yellow, red
+    cusum_value = Column(Float)
+    rolling_sortino = Column(Float)
+    current_drawdown_pct = Column(Float)
+    trade_frequency = Column(Float)
+    frequency_ratio = Column(Float)
+    reason = Column(String)
+    recommendations_json = Column(JSON)
     created_at = Column(DateTime, default=utcnow)
