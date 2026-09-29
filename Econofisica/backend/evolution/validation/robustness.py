@@ -658,28 +658,62 @@ async def run_validation_pipeline(
             c["result"].cpcv = res
             return c, bool(res.get("pass_gate"))
 
+        # Semana 1 2026-09-29: o CPCV roda nos FINALISTAS, nao apenas em quem
+        # passou o SPP.
+        #
+        # Com a eliminacao estritamente progressiva o CPCV-alt nunca era
+        # exercitado: em todos os runs desta sessao o log fechava
+        # "WFM: 0/2 -> MC: 0/0 -> SPP: 0/0 -> CPCV: 0/0". Um gate que nunca
+        # executa nao e um gate — e foi exatamente assim que o CPCV ficou
+        # implementado e nao-chamado desde 2026-05-25.
+        #
+        # Agora: se ninguem sobreviveu ao SPP, o CPCV roda nos top-K por
+        # mean_sortino do WFM. `overall_passes` continua exigindo o gate, entao
+        # isso NAO afrouxa a promocao — so garante que a metrica seja medida e
+        # registrada em todo run.
+        _CPCV_MIN_FINALISTS = 3
+        cpcv_candidates = list(spp_survivors)
+        if not cpcv_candidates:
+            ranked = sorted(
+                candidates,
+                key=lambda c: (
+                    (c["result"].wf_matrix.mean_sortino
+                     if c["result"].wf_matrix is not None else float("-inf"))
+                ),
+                reverse=True,
+            )
+            cpcv_candidates = ranked[:_CPCV_MIN_FINALISTS]
+            if cpcv_candidates:
+                logger.info(
+                    f"[Validate {task_id[:8]}] Ninguem passou o SPP; CPCV roda nos "
+                    f"{len(cpcv_candidates)} finalistas por mean_sortino do WFM "
+                    f"(diagnostico — nao promove)"
+                )
+
         cpcv_survivors = []
-        if spp_survivors:
+        if cpcv_candidates:
             try:
                 cpcv_results = await asyncio.wait_for(
-                    asyncio.gather(*[_run_cpcv(c) for c in spp_survivors]),
+                    asyncio.gather(*[_run_cpcv(c) for c in cpcv_candidates]),
                     timeout=_PHASE_TIMEOUT_SECONDS["cpcv"],
                 )
+                _spp_ids = {id(c) for c in spp_survivors}
                 for c, passed in cpcv_results:
-                    if passed:
+                    if passed and id(c) in _spp_ids:
+                        # Promocao real exige a cadeia completa WFM->MC->SPP->CPCV.
                         cpcv_survivors.append(c)
                         c["result"].stages_passed = 4
             except asyncio.TimeoutError:
                 status.error = (
                     f"CPCV timeout apos {_PHASE_TIMEOUT_SECONDS['cpcv']}s "
-                    f"(n_genomas={len(spp_survivors)}) — genomas NAO promovidos"
+                    f"(n_genomas={len(cpcv_candidates)}) — genomas NAO promovidos"
                 )
                 logger.error(f"[Validate {task_id[:8]}] {status.error}")
 
         n_passed_cpcv = len(cpcv_survivors)
         status.candidates_remaining = n_passed_cpcv
         logger.info(
-            f"[Validate {task_id[:8]}] CPCV-alt: {n_passed_cpcv}/{n_passed_spp} passaram "
+            f"[Validate {task_id[:8]}] CPCV-alt: {n_passed_cpcv}/{len(cpcv_candidates)} avaliados passaram "
             f"(gate survival_rate>=0.70, criterio oos_pnl_mean>0)"
         )
 

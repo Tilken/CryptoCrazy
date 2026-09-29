@@ -106,6 +106,63 @@ def funding_per_bar(bar_minutes: float) -> float:
         return 0.0
 
 
+def trade_floors(
+    n_bars_window: int,
+    bar_minutes: float,
+    n_params: int,
+    wf_window_mode: bool = False,
+) -> tuple:
+    """
+    Pisos de contagem de trades PROPORCIONAIS à janela avaliada.
+
+    Semana 1 (2026-09-29) — a patologia que este helper resolve.
+
+    O maquinário de fitness usava contagens ABSOLUTAS (_MIN_TRADES_FLOOR=30,
+    _MIN_TRADES_HARD_REJECT=10 na janela cheia; 8 e 3 por janela WF). Isso
+    pressupõe um turnover que o design v2 não produz: a estratégia faz 10-141
+    trades em 770 dias. Consequências medidas nesta sessão:
+
+      * com WF de 5 janelas, cada janela de teste recebia 2-5 trades — abaixo
+        do hard reject de 3 — e o fitness virava -1.0 para toda a população;
+      * na janela cheia, 10-29 trades caíam no cap de -1.0 (removido), um
+        plateau que cobria ~2/3 do espaço alcançável.
+
+    Em ambos os casos a DE otimizava uma constante. A v2 cortou turnover para
+    reduzir fees e, ao fazer isso, quebrou o próprio otimizador.
+
+    O piso agora deriva de PODER ESTATÍSTICO, não de um número mágico:
+    para estimar um Sharpe você quer ~10 observações por parâmetro livre
+    (`_DOF_TRADES_PER_PARAM`), escalado pela fração da janela avaliada.
+
+        soft_floor  = DOF_TRADES_PER_PARAM * n_params * fração_da_janela
+        hard_reject = soft_floor / 8, nunca abaixo de 3
+
+    A divisão de trabalho importa: o `hard_reject` é só o mínimo NUMÉRICO
+    (abaixo dele um Sortino não significa nada e o fitness vira -1.0, que é um
+    penhasco por construção). O poder estatístico é trabalho do `soft_floor`,
+    que alimenta a `progressive_trade_penalty` CONTÍNUA. Se o hard_reject
+    carregasse a exigência de poder estatístico (soft_floor/3 = 27 na janela
+    cheia), ele rejeitaria a mediana do espaço alcançável (~22 trades) e
+    recriaria o plateau que esta sessão acabou de remover.
+
+    `fração_da_janela` usa 2 anos de barras como referência, de modo que uma
+    janela WF de 1/5 do histórico exige 1/5 dos trades — e não o mesmo número
+    absoluto que a janela cheia.
+
+    Retorna (hard_reject, soft_floor), ambos inteiros >= 3.
+    """
+    bars_2y = (2 * 365 * 24 * 60) / max(bar_minutes, 1.0)
+    frac = max(0.05, min(1.0, float(n_bars_window) / max(bars_2y, 1.0)))
+    soft = _DOF_TRADES_PER_PARAM * max(1, int(n_params)) * frac
+    soft_floor = max(3, int(round(soft)))
+    hard_reject = max(3, int(round(soft_floor / 8.0)))
+    if wf_window_mode:
+        # Janela WF já vem curta; o `frac` acima cuida da escala. Mantém o piso
+        # mínimo de 3 para não aceitar janelas sem informação nenhuma.
+        hard_reject = max(3, min(hard_reject, soft_floor))
+    return hard_reject, soft_floor
+
+
 def _resolve_n_trials(explicit: Optional[int] = None) -> int:
     """
     Nº de avaliações já feitas pela busca, para a correção de multiple testing
@@ -1325,14 +1382,14 @@ def _evaluate_single_window(
         actual_rate = len(trades) / n_oos_bars
         trade_penalty = max(0.0, 1.0 - actual_rate / target_rate) ** 2
 
-        # Sprint D: Thresholds diferentes para janela WF individual vs dataset completo
+        # Semana 1 2026-09-29: pisos PROPORCIONAIS a janela (ver trade_floors()).
         n_trades_here = len(trades)
-        if wf_window_mode:
-            hard_reject = _MIN_TRADES_WF_HARD_REJECT  # 3
-            soft_floor = _MIN_TRADES_WF_FLOOR          # 8
-        else:
-            hard_reject = _MIN_TRADES_HARD_REJECT      # 10
-            soft_floor = _MIN_TRADES_FLOOR             # 30
+        hard_reject, soft_floor = trade_floors(
+            n_bars_window=max(1, end_idx - start_idx),
+            bar_minutes=_bar_min,
+            n_params=_dof_param_count(),
+            wf_window_mode=wf_window_mode,
+        )
 
         # Sprint A: Penalidade progressiva para trades < soft_floor
         if n_trades_here < soft_floor:
@@ -1727,13 +1784,13 @@ def _evaluate_single_window_fast(
         actual_rate = n_trades / n_oos_bars
         trade_penalty = max(0.0, 1.0 - actual_rate / target_rate) ** 2
 
-        # Sprint D: Thresholds diferentes para janela WF individual vs dataset completo
-        if wf_window_mode:
-            hard_reject = _MIN_TRADES_WF_HARD_REJECT  # 3
-            soft_floor = _MIN_TRADES_WF_FLOOR          # 8
-        else:
-            hard_reject = _MIN_TRADES_HARD_REJECT      # 10
-            soft_floor = _MIN_TRADES_FLOOR             # 30
+        # Semana 1 2026-09-29: pisos PROPORCIONAIS a janela (ver trade_floors()).
+        hard_reject, soft_floor = trade_floors(
+            n_bars_window=max(1, end_idx - start_idx),
+            bar_minutes=_bar_min,
+            n_params=_dof_param_count(),
+            wf_window_mode=wf_window_mode,
+        )
 
         # Sprint A: Penalidade progressiva para trades < soft_floor
         if n_trades < soft_floor:
