@@ -4,7 +4,7 @@ title Econofisica - Backend
 
 REM Ao dar duplo clique: abre janela que permanece aberta
 if not "%1"=="_run" (
-    start "Econofisica - Backend" cmd /k "%~f0" _run
+    start "Econofisica - Backend" cmd /k "%~f0" _run %*
     exit /b 0
 )
 
@@ -65,12 +65,21 @@ if %ERRORLEVEL% NEQ 0 (
 )
 
 echo.
-echo Iniciando servidor na porta 8001...
-echo Documentacao: http://localhost:8001/docs
+echo Iniciando servidor na porta 8002...
+echo Documentacao: http://localhost:8002/docs
 echo Para parar: CTRL+C ou feche esta janela
 echo ============================================
 
-"%PYTHON_EXE%" -m uvicorn backend.api.app:app --host 0.0.0.0 --port 8001 --reload
+REM Sem --reload: evolucoes longas nao sao interrompidas.
+REM O --reload monitorava .db, .log e OneDrive sync, causando restart.
+REM Para dev com auto-reload, use: start_backend.bat _run dev
+if "%2"=="dev" (
+    echo [MODO DEV] Auto-reload ativo (apenas backend/)
+    "%PYTHON_EXE%" -m uvicorn backend.api.app:app --host 0.0.0.0 --port 8002 --reload --reload-dir backend
+) else (
+    echo [MODO PRODUCAO] Sem auto-reload (estavel para evolucoes)
+    "%PYTHON_EXE%" -m uvicorn backend.api.app:app --host 0.0.0.0 --port 8002
+)
 
 :end
 echo.

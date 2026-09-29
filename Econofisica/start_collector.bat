@@ -1,13 +1,18 @@
 @echo off
-title Econofisica: Microstructure Collector
-echo [INFO] Iniciando Coletor de Dados de Microestrutura (L2/Flow)...
-echo [INFO] Pressione CTRL+C para parar.
+title Econofisica: Data Collector
+echo ============================================
+echo  Econofisica - Data Collector (5m base)
+echo ============================================
+echo.
+echo  Baixa dados historicos 5m de todos os
+echo  simbolos pinados (ou default BTC/ETH/SOL).
+echo.
+echo  Opcoes:
+echo    --days N          Dias de historico (default: 730)
+echo    --symbols X Y Z   Simbolos especificos
+echo    --skip-existing   Pular simbolos que ja tem dados
 echo.
 
-:: Ativa o ambiente virtual
-call .venv\Scripts\activate
-
-:: Inicia o script de coleta
-python backend\core\data\collector.py
-
+cd /d "%~dp0"
+python collect_data.py %*
 pause
