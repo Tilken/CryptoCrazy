@@ -17,6 +17,7 @@
 | momentum | 1 de 3 | −1,94 | −45,51 % |
 | meanrev_z | 0 de 3 | −0,01 | −0,60 % |
 | ma_cross | 0 de 3 | −4,85 | −92,88 % |
+| cross-sectional | 3 de 6 (mas ver §4b) | −0,24 | −35,71 % |
 | **direcionais (agregado)** | **3 de 12** | **−0,85** | **−9,03 %** (mediana de retorno) |
 
 Teste de sinal: carry **p = 0,0107** (9/10 positivos). Direcionais **p = 0,981** — indistinguível de, ou pior que, sortear.
@@ -29,7 +30,8 @@ Teste de sinal: carry **p = 0,0107** (9/10 positivos). Direcionais **p = 0,981**
 |---|---|
 | avaliações direcionais | **8.400** (4 famílias × 10 símbolos × 2 tfs × configs) |
 | avaliações de carry | **800** (10 símbolos × 80 configs) |
-| **n_trials TOTAL** | **9.200** |
+| avaliações cross-sectional | **192** (96 configs × 2 tfs, run separado) |
+| **n_trials TOTAL** | **9.392** |
 | tempo de busca | 141,6 s em 12 processos (~59 aval/s), **zero erros** |
 | tempo total | 255,1 s |
 | universo | BTC, ETH, SOL, BNB, XRP, ADA, DOGE, AVAX, LINK, DOT |
@@ -148,6 +150,47 @@ O PBO de 0,49 no holdout diz que escolher **qual símbolo** carregar pelo desemp
 
 **Leitura prática:** o carry funciona como **classe**, não como seleção de símbolo. Isso empurra para carregar uma cesta equal-weight em vez de escolher o "melhor" — que é justamente o baseline que a review de 2026-09-28 recomendou para o portfólio.
 
+
+---
+
+## 4b. Cross-sectional — a família que faltava, rodada depois
+
+A família cross-sectional não entrou no run principal: o contrato dela é
+diferente (recebe vários painéis alinhados e devolve posição por ativo), então
+não cabia no `run_search`, que avalia um (símbolo, tf) por vez. Rodei separado
+em `run_cross_sectional.py`: 96 configs × 2 timeframes = **192 trials**,
+10 símbolos alinhados.
+
+| tf | config | IS Sharpe | HO Sharpe | HO ret % | HO APR % | HO trd | **HO maxDD %** | DSR |
+|---|---|---|---|---|---|---|---|---|
+| 4h | k=2, lb=100, long-only | **−0,038** | +0,517 | +6,81 | **+13,72** | 158 | **37,91** | 0,0026 |
+| 4h | k=2, lb=100, long-only | −0,038 | +0,517 | +6,81 | +13,72 | 158 | 37,91 | 0,0026 |
+| 4h | k=2, lb=100, long-only | −0,057 | +0,487 | +6,00 | +12,08 | 158 | 37,00 | 0,0025 |
+| 1h | k=1, lb=50, long-only | **−1,640** | −0,995 | −42,24 | **−85,14** | 621 | **72,99** | 0,0001 |
+| 1h | k=1, lb=50, long-only | −1,640 | −0,995 | −42,24 | −85,14 | 621 | 72,99 | 0,0001 |
+| 1h | k=1, lb=50, long-only | −1,640 | −0,995 | −42,24 | −85,14 | 621 | 72,99 | 0,0001 |
+
+```
+PBO holdout (4h) = 1,0000   falha
+PBO holdout (1h) = 1,0000   falha
+envelope (n_trials=192): E[max Sharpe|H0] = 4,48   barra DSR 95% = 6,82
+```
+
+Três coisas que tornam este resultado pior do que a coluna de APR sugere:
+
+1. **O melhor config in-sample tem Sharpe NEGATIVO** (−0,038 em 4h, −1,640 em
+   1h). A família não ajusta nem no treino — não há o que validar. Os
+   +13,72 % de APR no holdout de 4h vêm de um config que o treino reprovou, o
+   que é a definição de ruído.
+2. **Drawdown de 37,9 % (4h) e 73,0 % (1h).** Ininvestível em qualquer
+   alocação, independentemente do retorno.
+3. **Os finalistas são todos long-only** (`allow_short=False`). Isso destrói a
+   premissa da família: sem a perna short não é market-neutral, é exposição
+   direcional disfarçada de cross-sectional. As configurações genuinamente
+   neutras ficaram abaixo no ranking in-sample.
+
+**Veredito: reprovada, e pelo motivo mais básico — não funciona nem in-sample.**
+
 ---
 
 ## 5. Veredito por família
@@ -157,6 +200,10 @@ O PBO de 0,49 no holdout diz que escolher **qual símbolo** carregar pelo desemp
 - APR 1,04-3,57 % (mediana 2,61 %), drawdown 0,20-0,34 %
 - DSR 0,9989 na contagem defensável, 0,8636 na brutal
 - É a única família cuja fonte de retorno é um **fluxo de caixa** e não uma previsão de direção
+
+**CROSS-SECTIONAL — reprovada** (§4b): melhor Sharpe in-sample negativo,
+drawdown de 38-73 %, PBO = 1,0, e os finalistas viraram long-only, perdendo a
+neutralidade que justificava a família.
 
 **DIRECIONAIS — não sobrevivem.**
 - 3/12 positivos (teste de sinal p = 0,981)
