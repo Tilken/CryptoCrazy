@@ -134,11 +134,33 @@ def permutation_test(
     null_arr = np.array(null_sortinos)
     p_value = float(np.mean(null_arr >= observed_sortino))
     percentile = float(np.mean(null_arr < observed_sortino) * 100)
-    passes = p_value < significance
+
+    # Fase 0 (2026-09-28): o gate exige p<alpha E Sortino observado POSITIVO.
+    #
+    # O RC de 2026-05-25 "aprovou" 3 de 5 genomas com Sortino NEGATIVO:
+    #   BTC_top1 sortino=-4.83 p=0.012 -> passes=True
+    #   BTC_top2 sortino=-4.25 p=0.002 -> passes=True
+    #   ETH_top1 sortino=-2.80 p=0.048 -> passes=True
+    # O p-valor só dizia "perde significativamente MENOS que o aleatório" —
+    # habilidade negativa não-aleatória, não edge. Esses 3 genomas foram para
+    # paper com 68% de US$45k e perderam 7,77% em 11 horas.
+    significant = p_value < significance
+    profitable = observed_sortino > 0.0
+    passes = bool(significant and profitable)
+    if significant and not profitable:
+        reject_reason = (
+            f"p={p_value:.4f} significativo MAS sortino observado {observed_sortino:.4f} <= 0: "
+            f"a estrategia perde menos que o aleatorio, o que nao e edge"
+        )
+        logger.warning(f"Reality Check REJEITADO: {reject_reason}")
+    elif not significant:
+        reject_reason = f"p={p_value:.4f} >= alpha={significance}"
+    else:
+        reject_reason = None
 
     logger.info(
-        f"Reality Check: p-value={p_value:.4f}, percentil={percentile:.1f}%, "
-        f"passa={passes} (threshold={significance})"
+        f"Reality Check: p-value={p_value:.4f}, sortino={observed_sortino:.4f}, "
+        f"percentil={percentile:.1f}%, passa={passes} (threshold={significance})"
     )
 
     return {
@@ -148,6 +170,9 @@ def permutation_test(
         "null_std": round(float(null_arr.std()), 4),
         "p_value": round(p_value, 4),
         "passes": passes,
+        "significant": significant,
+        "profitable": profitable,
+        "reject_reason": reject_reason,
         "percentile": round(percentile, 1),
         "n_permutations": n_permutations,
         "significance": significance,

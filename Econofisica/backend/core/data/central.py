@@ -179,17 +179,111 @@ async def download_base_5m(symbol: str, days: int, *, force_full: bool = False) 
     }
 
 
-async def get_base_5m(symbol: str, days: int) -> pd.DataFrame:
-    """Lê da base 5m (últimos N dias). Retorna vazio se não houver dados suficientes."""
+async def _insert_5m_rows(symbol: str, df: pd.DataFrame) -> int:
+    """Persiste um chunk de candles 5m com INSERT OR IGNORE. Retorna nº de linhas enviadas."""
+    if df is None or df.empty:
+        return 0
+    values = [
+        {
+            "symbol": symbol,
+            "timestamp": int(row["timestamp"]),
+            "open": float(row["open"]),
+            "high": float(row["high"]),
+            "low": float(row["low"]),
+            "close": float(row["close"]),
+            "volume": float(row["volume"]),
+        }
+        for _, row in df.iterrows()
+    ]
+    async with AsyncSessionLocal() as db:
+        stmt = sqlite_insert(KlinesBase5mModel).values(values).prefix_with("OR IGNORE")
+        try:
+            await db.execute(stmt)
+            await db.commit()
+        except Exception as e:
+            logger.warning(f"[Central] bulk INSERT 5m falhou ({type(e).__name__}: {e}); fallback row-by-row")
+            await db.rollback()
+            for v in values:
+                try:
+                    await db.execute(sqlite_insert(KlinesBase5mModel).values(v).prefix_with("OR IGNORE"))
+                except Exception:
+                    continue
+            await db.commit()
+    return len(values)
+
+
+async def backfill_recent_5m(symbol: str, *, max_chunks: int = 400) -> dict:
+    """
+    Preenche o gap entre o candle mais RECENTE em cache e agora.
+
+    `download_base_5m` só caminha para trás (a partir do candle mais antigo),
+    então um sistema parado por meses nunca recupera o presente — foi o que
+    aconteceu entre 2026-02 e 2026-09. Esta função caminha para trás a partir
+    de agora e para ao alcançar o que já existe.
+    """
+    symbol = symbol.upper()
+
+    async with AsyncSessionLocal() as db:
+        r = await db.execute(
+            select(func.max(KlinesBase5mModel.timestamp)).where(
+                KlinesBase5mModel.symbol == symbol
+            )
+        )
+        newest_in_db: Optional[int] = r.scalar()
+
+    inserted = 0
+    end_ms: Optional[int] = None
+    for _ in range(max_chunks):
+        df = await public_client.get_klines(
+            symbol=symbol, interval="5m", limit=CHUNK_SIZE, end_ms=end_ms
+        )
+        if df is None or df.empty:
+            break
+        inserted += await _insert_5m_rows(symbol, df)
+        oldest = int(df["timestamp"].min())
+        # Alcançamos o cache existente → gap fechado.
+        if newest_in_db is not None and oldest <= newest_in_db:
+            break
+        end_ms = oldest - 1
+        await asyncio.sleep(0.2)  # rate limit
+
+    async with AsyncSessionLocal() as db:
+        r = await db.execute(
+            select(
+                func.count(KlinesBase5mModel.id),
+                func.min(KlinesBase5mModel.timestamp),
+                func.max(KlinesBase5mModel.timestamp),
+            ).where(KlinesBase5mModel.symbol == symbol)
+        )
+        row = r.one()
+
+    return {
+        "symbol": symbol,
+        "rows_sent": inserted,
+        "total_in_db": row[0] or 0,
+        "oldest_ms": row[1],
+        "newest_ms": row[2],
+    }
+
+
+async def get_base_5m(
+    symbol: str, days: int, *, end_ms: Optional[int] = None
+) -> pd.DataFrame:
+    """
+    Lê da base 5m (últimos N dias). Retorna vazio se não houver dados suficientes.
+
+    `end_ms` limita a leitura a candles com timestamp <= end_ms. É o mecanismo
+    que mantém o holdout fora do alcance da evolução (ver backend/config/holdout.py).
+    """
     symbol = symbol.upper()
     limit = days * CANDLES_5M_PER_DAY
 
     async with AsyncSessionLocal() as db:
+        q = select(KlinesBase5mModel).where(KlinesBase5mModel.symbol == symbol)
+        if end_ms is not None:
+            q = q.where(KlinesBase5mModel.timestamp <= int(end_ms))
         result = await db.execute(
-            select(KlinesBase5mModel)
-            .where(KlinesBase5mModel.symbol == symbol)
-            .order_by(KlinesBase5mModel.timestamp.desc())
-            .limit(limit)
+            q.order_by(KlinesBase5mModel.timestamp.desc()).limit(limit)
         )
         rows = result.scalars().all()
 
@@ -244,13 +338,24 @@ async def get_klines_central(
     days: int,
     *,
     ensure_download: bool = True,
+    include_holdout: bool = False,
 ) -> pd.DataFrame:
     """
     Obtém klines da central: base 5m + resample se necessário.
 
     Se ensure_download=True e não houver dados suficientes na base, baixa primeiro.
+
+    `include_holdout=False` (default) corta a leitura na fronteira do holdout
+    (backend/config/holdout.py). TODO caminho de evolução, fitness e validação
+    usa o default. Só a avaliação final passa include_holdout=True — uma vez.
     """
     symbol = symbol.upper()
+    cutoff_ms: Optional[int] = None
+    if not include_holdout:
+        from backend.config.holdout import train_end_ms, holdout_unlocked
+
+        if not holdout_unlocked():
+            cutoff_ms = train_end_ms()
 
     if ensure_download:
         async with AsyncSessionLocal() as db:
@@ -265,7 +370,7 @@ async def get_klines_central(
         if count < int(needed * 0.9):
             await download_base_5m(symbol, days)
 
-    df_5m = await get_base_5m(symbol, days)
+    df_5m = await get_base_5m(symbol, days, end_ms=cutoff_ms)
     if df_5m.empty:
         return df_5m
 

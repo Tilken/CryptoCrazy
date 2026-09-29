@@ -32,6 +32,11 @@ import numba
 
 from backend.core.strategies import get_strategy
 from backend.core.strategies.base import BaseStrategy
+from backend.core.execution.sizing import (
+    effective_leverage as _sz_effective_leverage,
+    size_position as _sz_size_position,
+    MAX_EFFECTIVE_LEVERAGE as _SZ_LEV_CAP,
+)
 from backend.core.physics.features import PhysicsFeatures
 from backend.core.probability.scorer import TradeScorer, ScorerWeights
 from backend.core.probability.calibration import brier_score
@@ -128,8 +133,37 @@ W_DRAWDOWN = 0.15
 W_TRADE_COUNT = 0.20
 
 
-def _compute_sharpe(returns: list, periods_per_year: int = 252) -> float:
+_MINUTES_PER_YEAR = 365.0 * 24.0 * 60.0
+
+
+def trades_per_year(n_trades: int, n_bars: int, bar_minutes: float) -> float:
+    """
+    Taxa REAL de trades por ano na janela avaliada.
+
+    Fase 0 (2026-09-28) — bug de unidade corrigido. `_compute_sharpe` recebia
+    retornos POR TRADE e anualizava com sqrt(252), o que só está certo se
+    houver 252 trades/ano. A leva v2 fazia 24 a 94 trades/ano, então todo
+    Sharpe/Sortino reportado estava inflado por sqrt(252/taxa_real) — fator
+    médio medido de 2,36x. Sharpe 6,30 do BNB era, de fato, 3,03.
+
+    Retorna 0.0 quando não há como estimar (o chamador então reporta 0).
+    """
+    if n_trades < 2 or n_bars <= 0 or bar_minutes <= 0:
+        return 0.0
+    window_years = (n_bars * bar_minutes) / _MINUTES_PER_YEAR
+    if window_years <= 1e-9:
+        return 0.0
+    return float(n_trades) / window_years
+
+
+def _compute_sharpe(returns: list, periods_per_year: float = 252) -> float:
+    """
+    Sharpe anualizado. `periods_per_year` DEVE ser a frequência real dos
+    `returns` (trades/ano quando os returns são por-trade) — ver trades_per_year().
+    """
     if len(returns) < 2:
+        return 0.0
+    if periods_per_year <= 0:
         return 0.0
     r = np.array(returns, dtype=float)
     std = np.std(r, ddof=1)
@@ -138,10 +172,24 @@ def _compute_sharpe(returns: list, periods_per_year: int = 252) -> float:
     return float((np.mean(r) / std) * np.sqrt(periods_per_year))
 
 
+def _sharpe_per_observation(returns: list) -> float:
+    """
+    Sharpe POR OBSERVAÇÃO (não anualizado). É a escala correta para o DSR,
+    cujo benchmark E[max SR] também é por-observação.
+    """
+    if len(returns) < 2:
+        return 0.0
+    r = np.array(returns, dtype=float)
+    std = np.std(r, ddof=1)
+    if std < 1e-10:
+        return 0.0
+    return float(np.mean(r) / std)
+
+
 _SORTINO_MIN_DOWNSIDE = 3
 
 
-def _compute_sortino(returns: list, periods_per_year: int = 252, target: float = 0.0) -> float:
+def _compute_sortino(returns: list, periods_per_year: float = 252, target: float = 0.0) -> float:
     """
     Sortino ratio — penaliza apenas downside volatility.
 
@@ -455,7 +503,7 @@ def _numba_trade_loop(
     max_leverage,
     lev_floor,
     fee_rate,     # float64: fee por lado (0.001 = 0.1% Bybit VIP0 taker)
-    position_size,
+    pos_pct_frac, # float64: fracao do capital CORRENTE usada como margem (0.10 = 10%)
     capital_init,
     # Loop range
     start_idx,
@@ -504,7 +552,9 @@ def _numba_trade_loop(
     pos_dir = 0
     pos_entry = 0.0
     pos_qty = 0.0
-    pos_usdt = 0.0
+    pos_notional = 0.0   # exposição total
+    pos_margin = 0.0     # capital bloqueado = notional / lev  (Fase 0)
+    pos_eq_open = 0.0    # equity no instante da abertura (base do pnl_pct)
     pos_sl = 0.0
     pos_tp = 0.0
     pos_p_win = 0.5
@@ -552,11 +602,11 @@ def _numba_trade_loop(
                 else:
                     exit_p *= (1.0 + fee_rate)
                     pnl = (pos_entry - exit_p) * pos_qty
-                cap += pos_usdt + pnl
+                cap += pos_margin + pnl
                 if cap <= 0.0:
                     cap = 0.0
-                usdt_safe = pos_usdt if pos_usdt > 1e-8 else 1e-8
-                pnl_pct = pnl / usdt_safe
+                eq_safe = pos_eq_open if pos_eq_open > 1e-8 else 1e-8
+                pnl_pct = pnl / eq_safe
 
                 trade_pnls[n_trades] = pnl
                 trade_pcts[n_trades] = pnl_pct
@@ -599,15 +649,19 @@ def _numba_trade_loop(
         # ── Trade execution ──
         # OPEN LONG — fee na entrada: entry price ajustado para cima
         if signal == 1 and pos_dir == 0 and p_win >= p_min_threshold:
-            usdt = min(position_size * eff_lev * risk_mult, cap)
-            if usdt > 1.0:
+            # Fase 0: semantica de MARGEM (espelha core/execution/sizing.py).
+            margin = cap * pos_pct_frac * risk_mult
+            notional = margin * eff_lev
+            if notional > 1.0 and margin <= cap:
                 entry_p = current_price * (1.0 + fee_rate)
-                qty = usdt / entry_p
-                cap -= usdt
+                qty = notional / entry_p
+                pos_eq_open = cap
+                cap -= margin
                 pos_dir = 1
                 pos_entry = entry_p
                 pos_qty = qty
-                pos_usdt = usdt
+                pos_notional = notional
+                pos_margin = margin
                 pos_sl = current_price * sl_mult_long
                 pos_tp = current_price * tp_mult_long
                 pos_p_win = p_win
@@ -619,11 +673,11 @@ def _numba_trade_loop(
         elif signal == -1 and pos_dir == 1 and (idx - pos_open_idx) >= min_hold_bars:
             exit_p = current_price * (1.0 - slippage) * (1.0 - fee_rate)
             pnl = (exit_p - pos_entry) * pos_qty
-            cap += pos_usdt + pnl
+            cap += pos_margin + pnl
             if cap <= 0.0:
                 cap = 0.0
-            usdt_safe = pos_usdt if pos_usdt > 1e-8 else 1e-8
-            pnl_pct = pnl / usdt_safe
+            eq_safe = pos_eq_open if pos_eq_open > 1e-8 else 1e-8
+            pnl_pct = pnl / eq_safe
 
             trade_pnls[n_trades] = pnl
             trade_pcts[n_trades] = pnl_pct
@@ -641,15 +695,18 @@ def _numba_trade_loop(
 
         # OPEN SHORT — fee na entrada: entry price ajustado para baixo
         elif signal == -1 and pos_dir == 0 and p_win >= p_min_threshold:
-            usdt = min(position_size * eff_lev * risk_mult, cap)
-            if usdt > 1.0:
+            margin = cap * pos_pct_frac * risk_mult
+            notional = margin * eff_lev
+            if notional > 1.0 and margin <= cap:
                 entry_p = current_price * (1.0 - fee_rate)
-                qty = usdt / entry_p
-                cap -= usdt
+                qty = notional / entry_p
+                pos_eq_open = cap
+                cap -= margin
                 pos_dir = -1
                 pos_entry = entry_p
                 pos_qty = qty
-                pos_usdt = usdt
+                pos_notional = notional
+                pos_margin = margin
                 pos_sl = current_price * sl_mult_short
                 pos_tp = current_price * tp_mult_short
                 pos_p_win = p_win
@@ -661,11 +718,11 @@ def _numba_trade_loop(
         elif signal == 1 and pos_dir == -1 and (idx - pos_open_idx) >= min_hold_bars:
             exit_p = current_price * (1.0 + slippage) * (1.0 + fee_rate)
             pnl = (pos_entry - exit_p) * pos_qty
-            cap += pos_usdt + pnl
+            cap += pos_margin + pnl
             if cap <= 0.0:
                 cap = 0.0
-            usdt_safe = pos_usdt if pos_usdt > 1e-8 else 1e-8
-            pnl_pct = pnl / usdt_safe
+            eq_safe = pos_eq_open if pos_eq_open > 1e-8 else 1e-8
+            pnl_pct = pnl / eq_safe
 
             trade_pnls[n_trades] = pnl
             trade_pcts[n_trades] = pnl_pct
@@ -687,7 +744,7 @@ def _numba_trade_loop(
                 unrealized = (current_price - pos_entry) * pos_qty
             else:
                 unrealized = (pos_entry - current_price) * pos_qty
-            bar_equity[bar_eq_idx] = cap + pos_usdt + unrealized
+            bar_equity[bar_eq_idx] = cap + pos_margin + unrealized
             bar_eq_idx += 1
         else:
             bar_equity[bar_eq_idx] = cap
@@ -702,11 +759,11 @@ def _numba_trade_loop(
         else:
             exit_p = last_p * (1.0 + fee_rate)
             pnl = (pos_entry - exit_p) * pos_qty
-        cap += pos_usdt + pnl
+        cap += pos_margin + pnl
         if cap <= 0.0:
             cap = 0.0
-        usdt_safe = pos_usdt if pos_usdt > 1e-8 else 1e-8
-        pnl_pct = pnl / usdt_safe
+        eq_safe = pos_eq_open if pos_eq_open > 1e-8 else 1e-8
+        pnl_pct = pnl / eq_safe
 
         trade_pnls[n_trades] = pnl
         trade_pcts[n_trades] = pnl_pct
@@ -762,6 +819,11 @@ def _evaluate_single_window(
         periods_per_year: Para Sharpe anualizado
     """
     _fee = fee_rate if fee_rate is not None else _DEFAULT_FEE_RATE
+    # Fase 0: o sizing passa a usar genome.position_size_pct (% do capital),
+    # como o PaperExecutor sempre fez. Antes o backtest usava o argumento
+    # `position_size` como valor FIXO em USDT (100 num capital de 1000) e
+    # IGNORAVA o gene — outra fonte de divergencia backtest<->paper.
+    _pos_pct_of_capital = float(getattr(genome, 'position_size_pct', 10.0))
     # TF-aware (2026-05-15): genome's timeframe_idx selects which df.
     # If different from native, swap df and rescale WF indices proportionally.
     # When TF differs from native, global cache is disabled (was pre-computed
@@ -900,10 +962,10 @@ def _evaluate_single_window(
                     else:  # short
                         exit_price *= (1 + _fee)
                         pnl = (position["entry_price"] - exit_price) * position["quantity"]
-                    cap += position["usdt_in"] + pnl
+                    cap += position["margin"] + pnl
                     if cap <= 0:
                         cap = 0
-                    pnl_pct = pnl / max(position["usdt_in"], 1e-8)
+                    pnl_pct = pnl / max(position["eq_open"], 1e-8)
                     trades.append({"pnl": pnl, "pnl_pct": pnl_pct, "dir": position["direction"]})
                     trade_returns.append(pnl_pct)
                     equity.append(cap)
@@ -988,18 +1050,10 @@ def _evaluate_single_window(
 
             p_win, _ = scorer.score(features, signal.action)
 
-            # ── Leverage dinâmico baseado em confiança ──────────────────────
-            effective_leverage = 1.0
-            if genome.max_leverage > 1.01:
-                # Cap duro no backend (TIER 2 roadmap)
-                max_lev_allowed = min(float(genome.max_leverage), 10.0)
-                
-                p_excess = max(0.0, p_win - genome.leverage_confidence_floor)
-                p_range = max(0.01, 1.0 - genome.leverage_confidence_floor)
-                lev_ratio = min(1.0, p_excess / p_range)
-                effective_leverage = np.clip(
-                    1.0 + (max_lev_allowed - 1.0) * lev_ratio, 1.0, 10.0
-                )
+            # ── Leverage dinâmico (Fase 0: fonte unica em core/execution/sizing.py)
+            effective_leverage = _sz_effective_leverage(
+                p_win, genome.max_leverage, genome.leverage_confidence_floor
+            )
 
             # ── Risk modifiers: skewness, illiquidity e VPIN ──────────────────
             risk_mult = 1.0
@@ -1019,18 +1073,22 @@ def _evaluate_single_window(
             # ABRIR LONG: sinal buy, sem posição, P(win) >= threshold
             # Fee na entrada: entry price ajustado para cima
             if signal.action == "buy" and position is None and p_win >= genome.p_min_threshold:
-                usdt = min(position_size * effective_leverage * risk_mult, cap)
-                if usdt > 1.0:
+                entry_p = current_price * (1 + _fee)
+                _szd = _sz_size_position(
+                    cap, _pos_pct_of_capital, effective_leverage, entry_p, risk_mult
+                )
+                if not _szd.rejected:
                     sl = current_price * (1 - genome.stop_loss_pct / 100)
                     tp = current_price * (1 + genome.take_profit_pct / 100)
-                    entry_p = current_price * (1 + _fee)
-                    qty = usdt / entry_p
-                    cap -= usdt
+                    eq_open = cap
+                    cap -= _szd.margin
                     position = {
                         "direction": "long",
                         "entry_price": entry_p,
-                        "quantity": qty,
-                        "usdt_in": usdt,
+                        "quantity": _szd.quantity,
+                        "notional": _szd.notional,
+                        "margin": _szd.margin,
+                        "eq_open": eq_open,
                         "sl": sl, "tp": tp,
                         "p_win": p_win,
                     }
@@ -1041,10 +1099,10 @@ def _evaluate_single_window(
             elif signal.action == "sell" and position and position["direction"] == "long":
                 exit_p = current_price * (1 - slippage_extra) * (1 - _fee)
                 pnl = (exit_p - position["entry_price"]) * position["quantity"]
-                cap += position["usdt_in"] + pnl
+                cap += position["margin"] + pnl
                 if cap <= 0:
                     cap = 0
-                pnl_pct = pnl / max(position["usdt_in"], 1e-8)
+                pnl_pct = pnl / max(position["eq_open"], 1e-8)
                 trades.append({"pnl": pnl, "pnl_pct": pnl_pct, "dir": "long"})
                 trade_returns.append(pnl_pct)
                 equity.append(cap)
@@ -1060,19 +1118,23 @@ def _evaluate_single_window(
             # ABRIR SHORT: sinal sell, sem posição, P(win) >= threshold
             # Fee na entrada: entry price ajustado para baixo
             elif signal.action == "sell" and position is None and p_win >= genome.p_min_threshold:
-                usdt = min(position_size * effective_leverage * risk_mult, cap)
-                if usdt > 1.0:
+                entry_p = current_price * (1 - _fee)
+                _szd = _sz_size_position(
+                    cap, _pos_pct_of_capital, effective_leverage, entry_p, risk_mult
+                )
+                if not _szd.rejected:
                     # SHORT: SL acima da entrada, TP abaixo
                     sl = current_price * (1 + genome.stop_loss_pct / 100)
                     tp = current_price * (1 - genome.take_profit_pct / 100)
-                    entry_p = current_price * (1 - _fee)
-                    qty = usdt / entry_p
-                    cap -= usdt
+                    eq_open = cap
+                    cap -= _szd.margin
                     position = {
                         "direction": "short",
                         "entry_price": entry_p,
-                        "quantity": qty,
-                        "usdt_in": usdt,
+                        "quantity": _szd.quantity,
+                        "notional": _szd.notional,
+                        "margin": _szd.margin,
+                        "eq_open": eq_open,
                         "sl": sl, "tp": tp,
                         "p_win": p_win,
                     }
@@ -1083,10 +1145,10 @@ def _evaluate_single_window(
             elif signal.action == "buy" and position and position["direction"] == "short":
                 exit_p = current_price * (1 + slippage_extra) * (1 + _fee)
                 pnl = (position["entry_price"] - exit_p) * position["quantity"]
-                cap += position["usdt_in"] + pnl
+                cap += position["margin"] + pnl
                 if cap <= 0:
                     cap = 0
-                pnl_pct = pnl / max(position["usdt_in"], 1e-8)
+                pnl_pct = pnl / max(position["eq_open"], 1e-8)
                 trades.append({"pnl": pnl, "pnl_pct": pnl_pct, "dir": "short"})
                 trade_returns.append(pnl_pct)
                 equity.append(cap)
@@ -1105,7 +1167,7 @@ def _evaluate_single_window(
                     unrealized = (current_price - position["entry_price"]) * position["quantity"]
                 else:
                     unrealized = (position["entry_price"] - current_price) * position["quantity"]
-                bar_equity.append(cap + position["usdt_in"] + unrealized)
+                bar_equity.append(cap + position["margin"] + unrealized)
             else:
                 bar_equity.append(cap)
 
@@ -1118,10 +1180,10 @@ def _evaluate_single_window(
             else:
                 exit_p = last_price * (1 + _fee)
                 pnl = (position["entry_price"] - exit_p) * position["quantity"]
-            cap += position["usdt_in"] + pnl
+            cap += position["margin"] + pnl
             if cap <= 0:
                 cap = 0
-            pnl_pct = pnl / max(position["usdt_in"], 1e-8)
+            pnl_pct = pnl / max(position["eq_open"], 1e-8)
             trades.append({"pnl": pnl, "pnl_pct": pnl_pct, "dir": position["direction"]})
             trade_returns.append(pnl_pct)
             equity.append(cap)
@@ -1139,15 +1201,23 @@ def _evaluate_single_window(
             )
 
         # ── Métricas ────────────────────────────────────────────────────────
-        sharpe = _compute_sharpe(trade_returns, periods_per_year)
-        sortino = _compute_sortino(trade_returns, periods_per_year)
+        # Fase 0: anualização pela taxa REAL de trades, não sqrt(252).
+        _bar_min = float(genome_tf) if str(genome_tf).isdigit() else 15.0
+        _tpy = trades_per_year(len(trades), max(1, end_idx - start_idx), _bar_min)
+        sharpe = _compute_sharpe(trade_returns, _tpy)
+        sortino = _compute_sortino(trade_returns, _tpy)
         max_dd = _compute_max_drawdown(bar_equity if bar_equity is not None else equity)
         pf = _profit_factor(trades)
         win_rate = len([t for t in trades if t["pnl"] > 0]) / len(trades)
         total_ret = (cap - capital) / capital * 100
         bs = brier_score(p_win_predictions, outcomes) if p_win_predictions else 0.25
 
-        # Deflated Sharpe Ratio — corrige por multiple testing
+        # Deflated Sharpe Ratio — corrige por multiple testing.
+        # Fase 0: usa Sharpe POR OBSERVAÇÃO. Antes passava o Sharpe anualizado
+        # contra um E[max SR] por-observação (escalas diferentes por ~16x), o que
+        # saturava o DSR em 1,000 para qualquer Sharpe positivo — 8 dos 15
+        # genomas v2 passaram o gate "DSR>=0,95" com DSR=1,0 tendo Sortino
+        # walk-forward negativo. Recalculado consistente, os 15 dão 0,0000.
         r_arr = np.array(trade_returns, dtype=float)
         try:
             from backend.evolution.core.engine import _de_context
@@ -1156,7 +1226,9 @@ def _evaluate_single_window(
             n_trials = 1
         skew_r = float(np.mean(((r_arr - r_arr.mean()) / max(r_arr.std(), 1e-10))**3)) if len(r_arr) > 2 else 0.0
         kurt_r = float(np.mean(((r_arr - r_arr.mean()) / max(r_arr.std(), 1e-10))**4) - 3.0) if len(r_arr) > 3 else 0.0
-        dsr = _compute_deflated_sharpe(sharpe, len(r_arr), skew_r, kurt_r, max(n_trials, 1))
+        dsr = _compute_deflated_sharpe(
+            _sharpe_per_observation(trade_returns), len(r_arr), skew_r, kurt_r, max(n_trials, 1)
+        )
 
         # ── Fitness composto ─────────────────────────────────────────────────
         # Usa Sortino para fitness (melhor para crypto — só penaliza downside)
@@ -1484,6 +1556,10 @@ def _evaluate_single_window_fast(
 
         # ── Phase 2: Numba trade execution ──
         _fee = fee_rate if fee_rate is not None else _DEFAULT_FEE_RATE
+        # Fase 0: o kernel recebe a MARGEM base (= capital * pos_pct/100) e
+        # aplica notional = margem * eff_lev. Antes recebia um valor FIXO em
+        # USDT e ignorava genome.position_size_pct.
+        _pos_pct_frac = float(getattr(genome, 'position_size_pct', 10.0)) / 100.0
         result_tuple = _numba_trade_loop(
             signals_arr, p_wins_arr, prices, highs_arr, lows_arr,
             vpin_full, skewness_full, illiq_full,
@@ -1493,7 +1569,7 @@ def _evaluate_single_window_fast(
             genome.max_leverage,
             genome.leverage_confidence_floor,
             _fee,
-            position_size,
+            _pos_pct_frac,
             capital,
             actual_start,
             loop_end,
@@ -1512,8 +1588,11 @@ def _evaluate_single_window_fast(
 
         # ── Phase 3: Metrics ──
         trade_returns = trade_pcts.tolist()
-        sharpe = _compute_sharpe(trade_returns, periods_per_year)
-        sortino = _compute_sortino(trade_returns, periods_per_year)
+        # Fase 0: anualização pela taxa REAL de trades, não sqrt(252).
+        _bar_min = float(_genome_tf) if str(_genome_tf).isdigit() else 15.0
+        _tpy = trades_per_year(int(n_trades), max(1, end_idx - start_idx), _bar_min)
+        sharpe = _compute_sharpe(trade_returns, _tpy)
+        sortino = _compute_sortino(trade_returns, _tpy)
         max_dd = _compute_max_drawdown(bar_equity_arr[:bar_eq_len].tolist())
 
         gains = float(np.sum(trade_pnls[trade_pnls > 0]))
@@ -1537,7 +1616,10 @@ def _evaluate_single_window_fast(
             n_trials = 1
         skew_r = float(np.mean(((r_arr - r_arr.mean()) / max(r_arr.std(), 1e-10))**3)) if len(r_arr) > 2 else 0.0
         kurt_r = float(np.mean(((r_arr - r_arr.mean()) / max(r_arr.std(), 1e-10))**4) - 3.0) if len(r_arr) > 3 else 0.0
-        dsr = _compute_deflated_sharpe(sharpe, len(r_arr), skew_r, kurt_r, max(n_trials, 1))
+        # Fase 0: Sharpe POR OBSERVAÇÃO (mesma escala do E[max SR]).
+        dsr = _compute_deflated_sharpe(
+            _sharpe_per_observation(trade_returns), len(r_arr), skew_r, kurt_r, max(n_trials, 1)
+        )
 
         # Fitness composto (Sortino-based)
         sharpe_norm = max(min(sortino / 6.0, 1.0), -1.0)
