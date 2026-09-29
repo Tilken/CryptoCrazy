@@ -19,6 +19,7 @@ Otimizacoes v2 (2026-03-14):
 Referencia: StrategyQuant X documentation (robustness tests).
 """
 import asyncio
+import functools
 import logging
 import os
 import time
@@ -48,6 +49,8 @@ _PHASE_TIMEOUT_SECONDS = {
     "wfm": int(os.environ.get("ECONO_TIMEOUT_WFM", "3600")),
     "mc":  int(os.environ.get("ECONO_TIMEOUT_MC",  "5400")),
     "spp": int(os.environ.get("ECONO_TIMEOUT_SPP", "7200")),
+    "cpcv": int(os.environ.get("ECONO_TIMEOUT_CPCV", "7200")),
+    "pbo": int(os.environ.get("ECONO_TIMEOUT_PBO", "3600")),
 }
 
 from backend.evolution.core.genome import StrategyGenome, GENOME_KEYS, GENOME_BOUNDS
@@ -107,6 +110,10 @@ class ValidationResult:
     wf_matrix: Optional[WFMatrixResult] = None
     mc_execution: Optional[MCExecutionResult] = None
     spp: Optional[SPPResult] = None
+    # Fase 0 (2026-09-28): CPCV-alt finalmente ligado ao pipeline (estava
+    # implementado e testado desde 2026-05-25 e nunca era chamado) + PBO.
+    cpcv: Optional[dict] = None
+    equity_curve: Optional[List[float]] = None   # item 10b: base da correlacao real
     overall_passes: bool = False
     stages_passed: int = 0
 
@@ -116,7 +123,8 @@ class PipelineResult:
     """Estado do pipeline de validacao."""
     task_id: str = ""
     status: str = "pending"       # pending | running | done | error
-    phase: str = ""               # wf_matrix | mc_execution | spp | done
+    phase: str = ""               # wf_matrix | mc_execution | spp | cpcv | done
+    pbo: Optional[dict] = None    # PBO e do CONJUNTO de candidatos, nao de um genoma
     candidates_initial: int = 0
     candidates_remaining: int = 0
     results: List[dict] = field(default_factory=list)
@@ -616,18 +624,129 @@ async def run_validation_pipeline(
             f"[Validate {task_id[:8]}] SPP: {n_passed_spp}/{n_passed_mc} passaram"
         )
 
-        # Marcar overall_passes nos sobreviventes finais
-        for c in spp_survivors:
-            c["result"].overall_passes = True
+        # ── Fase 4: CPCV-alt (Fase 0, 2026-09-28) ──
+        # Implementado em 2026-05-25 como "a contribuicao central da v2" e
+        # NUNCA chamado por pipeline nenhum. Agora e gate de verdade.
+        status.phase = "cpcv"
+        from backend.evolution.validation.cpcv_alt import (
+            cfg_from_settings as _cpcv_cfg,
+            evaluate_genome_cpcv as _cpcv_eval,
+        )
+
+        _total_days = float(days)
+        _cpcv_conf = _cpcv_cfg(total_days=_total_days)
+
+        def _cpcv_fitness_fn(df_subset, genome_dict):
+            """Adapta a fitness ao contrato do CPCV (dict por bloco OOS)."""
+            g = StrategyGenome.from_dict(genome_dict)
+            r = _evaluate_single_window_fast(
+                g, df_subset, start_idx=0, end_idx=len(df_subset),
+                capital=capital, position_size=position_size,
+            )
+            return {
+                "pnl_pct": float(r.total_return_pct),
+                "sharpe": float(r.sharpe),
+                "sortino": float(r.sortino),
+                "max_dd_pct": float(r.max_drawdown),
+                "n_trades": int(r.n_trades),
+            }
+
+        async def _run_cpcv(c):
+            res = await asyncio.to_thread(
+                _cpcv_eval, c["genome_dict"], df_15m, _cpcv_fitness_fn, _cpcv_conf
+            )
+            c["result"].cpcv = res
+            return c, bool(res.get("pass_gate"))
+
+        cpcv_survivors = []
+        if spp_survivors:
+            try:
+                cpcv_results = await asyncio.wait_for(
+                    asyncio.gather(*[_run_cpcv(c) for c in spp_survivors]),
+                    timeout=_PHASE_TIMEOUT_SECONDS["cpcv"],
+                )
+                for c, passed in cpcv_results:
+                    if passed:
+                        cpcv_survivors.append(c)
+                        c["result"].stages_passed = 4
+            except asyncio.TimeoutError:
+                status.error = (
+                    f"CPCV timeout apos {_PHASE_TIMEOUT_SECONDS['cpcv']}s "
+                    f"(n_genomas={len(spp_survivors)}) — genomas NAO promovidos"
+                )
+                logger.error(f"[Validate {task_id[:8]}] {status.error}")
+
+        n_passed_cpcv = len(cpcv_survivors)
+        status.candidates_remaining = n_passed_cpcv
+        logger.info(
+            f"[Validate {task_id[:8]}] CPCV-alt: {n_passed_cpcv}/{n_passed_spp} passaram "
+            f"(gate survival_rate>=0.70, criterio oos_pnl_mean>0)"
+        )
+
+        # ── Equity curves (item 10b) ──
+        # Sem elas a correlacao entre robos e inobservavel — foi por isso que o
+        # portfolio_optimizer_v2 teve que INVENTAR correlacoes por par de simbolo.
+        for c in candidates:
+            try:
+                r_full = await asyncio.to_thread(
+                    functools.partial(
+                        _evaluate_single_window_fast,
+                        c["genome"], df_15m, 0, len(df_15m),
+                        capital=capital, position_size=position_size,
+                        macro_df=df_4h, return_equity=True,
+                    )
+                )
+                if getattr(r_full, "equity_curve", None):
+                    c["result"].equity_curve = list(r_full.equity_curve)
+            except Exception as e:
+                logger.warning(
+                    f"[Validate {task_id[:8]}] equity curve falhou para "
+                    f"{c['result'].genome_id[:8]}: {type(e).__name__}: {e}"
+                )
+
+        # ── PBO sobre o CONJUNTO de candidatos ──
+        # O PBO nao e uma propriedade de um genoma; mede se a SELECAO entre
+        # alternativas generaliza. Precisa de >=2 candidatos com equity curve.
+        try:
+            from backend.evolution.validation.pbo import align_equity_returns, compute_pbo
+
+            curves = [c["result"].equity_curve for c in candidates if c["result"].equity_curve]
+            mat = align_equity_returns(curves) if len(curves) >= 2 else None
+            if mat is not None:
+                pbo_res = await asyncio.to_thread(compute_pbo, mat)
+                status.pbo = pbo_res.to_dict()
+                logger.info(
+                    f"[Validate {task_id[:8]}] PBO={pbo_res.pbo:.4f} "
+                    f"passa={pbo_res.passes} (N={pbo_res.n_configs}, T={pbo_res.n_observations})"
+                )
+            else:
+                status.pbo = {
+                    "pbo": None,
+                    "error": f"equity curves insuficientes para PBO (n={len(curves)}, precisa >=2)",
+                }
+                logger.warning(f"[Validate {task_id[:8]}] {status.pbo['error']}")
+        except Exception as e:
+            status.pbo = {"pbo": None, "error": f"{type(e).__name__}: {e}"}
+            logger.warning(f"[Validate {task_id[:8]}] PBO falhou: {e}")
+
+        # Marcar overall_passes nos sobreviventes finais (agora exige CPCV tambem)
+        _pbo_ok = True
+        if status.pbo and status.pbo.get("pbo") is not None:
+            _pbo_ok = bool(status.pbo.get("passes"))
+        for c in cpcv_survivors:
+            c["result"].overall_passes = bool(_pbo_ok)
 
         # Serializar todos os resultados (incluindo eliminados)
         status.results = [_serialize_validation(c["result"]) for c in candidates]
         status.phase = "done"
         status.status = "done"
 
+        n_final = sum(1 for c in candidates if c["result"].overall_passes)
         logger.info(
             f"[Validate {task_id[:8]}] Pipeline completo: "
-            f"{n_passed_spp}/{len(genomes)} sobreviveram (WFM={n_passed_wfm}, MC={n_passed_mc}, SPP={n_passed_spp})"
+            f"{n_final}/{len(genomes)} sobreviveram "
+            f"(WFM={n_passed_wfm}, MC={n_passed_mc}, SPP={n_passed_spp}, "
+            f"CPCV={n_passed_cpcv}, PBO_ok={_pbo_ok})"
         )
 
     except Exception as e:
@@ -657,6 +776,10 @@ def _serialize_validation(result: ValidationResult) -> dict:
         d["mc_execution"] = asdict(result.mc_execution)
     if result.spp:
         d["spp"] = asdict(result.spp)
+    if result.cpcv:
+        d["cpcv"] = result.cpcv
+    if result.equity_curve:
+        d["equity_curve"] = [round(float(x), 6) for x in result.equity_curve]
     return d
 
 
@@ -669,5 +792,6 @@ def _serialize_pipeline(pipeline: PipelineResult) -> dict:
         "candidates_initial": pipeline.candidates_initial,
         "candidates_remaining": pipeline.candidates_remaining,
         "results": pipeline.results,
+        "pbo": pipeline.pbo,
         "error": pipeline.error,
     }

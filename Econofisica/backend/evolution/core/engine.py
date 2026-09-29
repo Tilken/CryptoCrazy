@@ -541,6 +541,9 @@ def _de_callback(xk: np.ndarray, convergence: float = None) -> bool:
         if status.best_fitness is None or result.fitness > status.best_fitness:
             status.best_fitness = result.fitness
 
+    _fp = getattr(result, "equity_fingerprint", b"") or _equity_fingerprint(
+        getattr(result, "equity_curve", None)
+    )
     gen_dict = {
         "genome_id": genome.genome_id,
         "generation": gen,
@@ -555,11 +558,14 @@ def _de_callback(xk: np.ndarray, convergence: float = None) -> bool:
         "n_shorts": result.n_shorts,
         "profit_factor": result.profit_factor,
         "win_rate": result.win_rate,
+        "total_pnl_pct": result.total_return_pct,
         "genome": genome.to_dict(),
         # Behavioral fingerprint para top-K diverso (2026-05-08).
         # Sempre populado em FitnessResult; fallback para equity_curve compat.
-        "equity_fingerprint": getattr(result, "equity_fingerprint", b"")
-        or _equity_fingerprint(getattr(result, "equity_curve", None)),
+        "equity_fingerprint": _fp,
+        # Fase 0 item 10b: hex serializavel. Antes o JSON gravava str(bytes),
+        # que virava a string literal "b''" — inutil e indistinguivel de vazio.
+        "equity_fingerprint_hex": _fp.hex() if _fp else "",
     }
     if best_per_gen is not None:
             # V1 fix: thread-safe access to best_per_gen
