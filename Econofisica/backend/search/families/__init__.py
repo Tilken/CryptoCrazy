@@ -1,0 +1,1 @@
+"""Familias de estrategia plugaveis."""

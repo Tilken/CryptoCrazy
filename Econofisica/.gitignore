@@ -47,3 +47,6 @@ quick_test_results.txt
 
 # Runtime logs
 logs/
+
+# Cache de features da busca (regeneravel)
+cache/
