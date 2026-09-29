@@ -1365,12 +1365,17 @@ def _evaluate_single_window(
             - turnover_penalty
         )
 
-        # Hard rejection: trades < hard_reject
+        # Hard rejection: trades < hard_reject (poucos trades demais para dizer algo)
         if n_trades_here < hard_reject:
             fitness = -1.0
-        # Hard floor: trades < soft_floor = cap em -1.0
-        elif n_trades_here < soft_floor:
-            fitness = min(fitness, -1.0)
+        # Fase 0 2026-09-29: o CAP em -1.0 para hard_reject <= n < soft_floor foi
+        # REMOVIDO. Ele anulava por completo a `progressive_trade_penalty`
+        # calculada logo acima (0.30 * (1 - n/soft_floor)): todo genoma com 10 a
+        # 29 trades recebia exatamente -1.0, independente da qualidade. Como a
+        # estrategia v2/v3 faz 11-48 trades em 770 dias, ~2/3 do espaco alcancavel
+        # era um plateau plano e a DE otimizava uma CONSTANTE — foi o que produziu
+        # os genomas degenerados dos runs 1, 2 e 3 (fitness -1.0000 em todos).
+        # A penalidade progressiva ja expressa a mesma preferencia, com gradiente.
 
         # ── LPPLS Bubble Filter: ajusta fitness em regime de bolha ──────────
         if bubble_context and bubble_context.get("active"):
@@ -1763,9 +1768,9 @@ def _evaluate_single_window_fast(
         # Hard rejection: trades < hard_reject
         if n_trades < hard_reject:
             fitness = -1.0
-        # Hard floor: trades < soft_floor = cap em -1.0
-        elif n_trades < soft_floor:
-            fitness = min(fitness, -1.0)
+        # Fase 0 2026-09-29: cap em -1.0 removido (ver nota no caminho Python:
+        # anulava a progressive_trade_penalty e criava um plateau que consumia
+        # ~2/3 do espaco alcancavel, deixando a DE sem gradiente).
 
         if bubble_context and bubble_context.get("active"):
             bubble_conf = bubble_context.get("confidence", 0.0)
