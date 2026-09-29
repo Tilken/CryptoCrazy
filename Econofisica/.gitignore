@@ -36,3 +36,8 @@ Thumbs.db
 # Build
 frontend/build/
 dist/
+
+# Database snapshots/backups (hundreds of MB each — keep local only)
+*.db.bak_*
+*.db.backup-*
+backups/*.db*
