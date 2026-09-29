@@ -44,3 +44,6 @@ backups/*.db*
 
 # Ad-hoc test output
 quick_test_results.txt
+
+# Runtime logs
+logs/

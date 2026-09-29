@@ -5,10 +5,12 @@ Defi/
 PumpFun/
 PumpFun - Copy/
 WhaleTracker/
-Old/
-backup/
-data/
-logs/
+/Old/
+/backup/
+/data/
+Deletados/
+Felipool/backend/data/
+/logs/
 .claude/
 .vscode/
 active_trades.parquet
