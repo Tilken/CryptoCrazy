@@ -1,0 +1,1403 @@
+{
+ "generated_at": "20260929_161038",
+ "symbols": [
+  "BTCUSDT",
+  "ETHUSDT",
+  "SOLUSDT",
+  "BNBUSDT",
+  "XRPUSDT",
+  "ADAUSDT",
+  "DOGEUSDT",
+  "AVAXUSDT",
+  "LINKUSDT",
+  "DOTUSDT"
+ ],
+ "timeframes": [
+  "4h",
+  "1h"
+ ],
+ "n_workers": 12,
+ "search_elapsed_s": 141.58,
+ "total_elapsed_s": 255.1,
+ "trials": {
+  "total": 9200,
+  "by_family": {
+   "breakout": 960,
+   "carry": 800,
+   "ma_cross": 720,
+   "meanrev_z": 5760,
+   "momentum": 960
+  },
+  "by_symbol": {
+   "ADAUSDT": 920,
+   "AVAXUSDT": 920,
+   "BNBUSDT": 920,
+   "BTCUSDT": 920,
+   "DOGEUSDT": 920,
+   "DOTUSDT": 920,
+   "ETHUSDT": 920,
+   "LINKUSDT": 920,
+   "SOLUSDT": 920,
+   "XRPUSDT": 920
+  }
+ },
+ "funding_stats_train": {
+  "ADAUSDT": {
+   "symbol": "ADAUSDT",
+   "n": 2854,
+   "mean_per_8h_pct": 0.00838,
+   "mean_apr_pct": 9.176,
+   "median_per_8h_pct": 0.01,
+   "std_per_8h_pct": 0.016926,
+   "frac_positive": 0.8231,
+   "min_pct": -0.561711,
+   "max_pct": 0.110687
+  },
+  "AVAXUSDT": {
+   "symbol": "AVAXUSDT",
+   "n": 2854,
+   "mean_per_8h_pct": 0.006378,
+   "mean_apr_pct": 6.984,
+   "median_per_8h_pct": 0.01,
+   "std_per_8h_pct": 0.022832,
+   "frac_positive": 0.7337,
+   "min_pct": -0.841627,
+   "max_pct": 0.140524
+  },
+  "BNBUSDT": {
+   "symbol": "BNBUSDT",
+   "n": 2854,
+   "mean_per_8h_pct": 0.001339,
+   "mean_apr_pct": 1.467,
+   "median_per_8h_pct": 0.008273,
+   "std_per_8h_pct": 0.019133,
+   "frac_positive": 0.6703,
+   "min_pct": -0.136971,
+   "max_pct": 0.097286
+  },
+  "BTCUSDT": {
+   "symbol": "BTCUSDT",
+   "n": 2854,
+   "mean_per_8h_pct": 0.007581,
+   "mean_apr_pct": 8.301,
+   "median_per_8h_pct": 0.007358,
+   "std_per_8h_pct": 0.010615,
+   "frac_positive": 0.8416,
+   "min_pct": -0.029357,
+   "max_pct": 0.112788
+  },
+  "DOGEUSDT": {
+   "symbol": "DOGEUSDT",
+   "n": 2854,
+   "mean_per_8h_pct": 0.009215,
+   "mean_apr_pct": 10.091,
+   "median_per_8h_pct": 0.01,
+   "std_per_8h_pct": 0.019442,
+   "frac_positive": 0.8217,
+   "min_pct": -0.58,
+   "max_pct": 0.210706
+  },
+  "DOTUSDT": {
+   "symbol": "DOTUSDT",
+   "n": 2854,
+   "mean_per_8h_pct": 0.004681,
+   "mean_apr_pct": 5.125,
+   "median_per_8h_pct": 0.01,
+   "std_per_8h_pct": 0.020087,
+   "frac_positive": 0.7278,
+   "min_pct": -0.63953,
+   "max_pct": 0.101997
+  },
+  "ETHUSDT": {
+   "symbol": "ETHUSDT",
+   "n": 2854,
+   "mean_per_8h_pct": 0.007556,
+   "mean_apr_pct": 8.273,
+   "median_per_8h_pct": 0.007996,
+   "std_per_8h_pct": 0.010915,
+   "frac_positive": 0.8143,
+   "min_pct": -0.117719,
+   "max_pct": 0.097166
+  },
+  "LINKUSDT": {
+   "symbol": "LINKUSDT",
+   "n": 2854,
+   "mean_per_8h_pct": 0.00844,
+   "mean_apr_pct": 9.241,
+   "median_per_8h_pct": 0.01,
+   "std_per_8h_pct": 0.019499,
+   "frac_positive": 0.8381,
+   "min_pct": -0.808203,
+   "max_pct": 0.099408
+  },
+  "SOLUSDT": {
+   "symbol": "SOLUSDT",
+   "n": 2854,
+   "mean_per_8h_pct": 0.006454,
+   "mean_apr_pct": 7.067,
+   "median_per_8h_pct": 0.009214,
+   "std_per_8h_pct": 0.019126,
+   "frac_positive": 0.7239,
+   "min_pct": -0.5,
+   "max_pct": 0.138762
+  },
+  "XRPUSDT": {
+   "symbol": "XRPUSDT",
+   "n": 2854,
+   "mean_per_8h_pct": 0.008768,
+   "mean_apr_pct": 9.601,
+   "median_per_8h_pct": 0.01,
+   "std_per_8h_pct": 0.018122,
+   "frac_positive": 0.8055,
+   "min_pct": -0.58,
+   "max_pct": 0.131205
+  }
+ },
+ "finalists": {
+  "breakout": [
+   {
+    "symbol": "XRPUSDT",
+    "timeframe": "4h",
+    "params": {
+     "allow_short": false,
+     "channel": 100,
+     "trend_filter": true,
+     "trend_ma": 100,
+     "vol_window": 50
+    },
+    "is_metrics": {
+     "n_bars": 4556.0,
+     "n_trades": 34.0,
+     "trades_per_year": 16.343284,
+     "total_return_pct": 44.632563,
+     "sharpe": 1.480953,
+     "sortino": 0.879078,
+     "sharpe_per_obs": 0.031646,
+     "max_drawdown_pct": 11.440622,
+     "profit_factor": 3.192126,
+     "win_rate": 0.294118,
+     "exposure": 0.261194,
+     "gross_return_pct": 42.489423,
+     "cost_drag_pct": 2.268,
+     "funding_pct": 1.696
+    }
+   },
+   {
+    "symbol": "DOGEUSDT",
+    "timeframe": "4h",
+    "params": {
+     "allow_short": true,
+     "channel": 100,
+     "trend_filter": true,
+     "trend_ma": 100,
+     "vol_window": 20
+    },
+    "is_metrics": {
+     "n_bars": 4556.0,
+     "n_trades": 91.0,
+     "trades_per_year": 43.742318,
+     "total_return_pct": 63.967912,
+     "sharpe": 1.245904,
+     "sortino": 1.216841,
+     "sharpe_per_obs": 0.026623,
+     "max_drawdown_pct": 12.550298,
+     "profit_factor": 2.001376,
+     "win_rate": 0.285714,
+     "exposure": 0.728929,
+     "gross_return_pct": 59.705079,
+     "cost_drag_pct": 7.14525,
+     "funding_pct": -1.38175
+    }
+   },
+   {
+    "symbol": "AVAXUSDT",
+    "timeframe": "1h",
+    "params": {
+     "allow_short": true,
+     "channel": 55,
+     "trend_filter": false,
+     "trend_ma": 100,
+     "vol_window": 50
+    },
+    "is_metrics": {
+     "n_bars": 18223.0,
+     "n_trades": 159.0,
+     "trades_per_year": 76.433079,
+     "total_return_pct": 70.946562,
+     "sharpe": 1.222756,
+     "sortino": 1.296491,
+     "sharpe_per_obs": 0.013064,
+     "max_drawdown_pct": 11.693302,
+     "profit_factor": 1.481777,
+     "win_rate": 0.433962,
+     "exposure": 0.996104,
+     "gross_return_pct": 70.160757,
+     "cost_drag_pct": 11.62875,
+     "funding_pct": -0.722
+    }
+   }
+  ],
+  "momentum": [
+   {
+    "symbol": "DOGEUSDT",
+    "timeframe": "4h",
+    "params": {
+     "allow_short": false,
+     "lookback": 10,
+     "threshold": 0.05,
+     "vol_window": 20
+    },
+    "is_metrics": {
+     "n_bars": 4556.0,
+     "n_trades": 187.0,
+     "trades_per_year": 89.88806,
+     "total_return_pct": 31.779505,
+     "sharpe": 1.24798,
+     "sortino": 0.809124,
+     "sharpe_per_obs": 0.026668,
+     "max_drawdown_pct": 7.564497,
+     "profit_factor": 1.62359,
+     "win_rate": 0.368984,
+     "exposure": 0.17669,
+     "gross_return_pct": 38.730235,
+     "cost_drag_pct": 8.9355,
+     "funding_pct": 0.91975
+    }
+   },
+   {
+    "symbol": "AVAXUSDT",
+    "timeframe": "4h",
+    "params": {
+     "allow_short": true,
+     "lookback": 10,
+     "threshold": 0.02,
+     "vol_window": 20
+    },
+    "is_metrics": {
+     "n_bars": 4556.0,
+     "n_trades": 581.0,
+     "trades_per_year": 279.277875,
+     "total_return_pct": 57.227794,
+     "sharpe": 1.166904,
+     "sortino": 1.320867,
+     "sharpe_per_obs": 0.024935,
+     "max_drawdown_pct": 13.087114,
+     "profit_factor": 1.362926,
+     "win_rate": 0.36833,
+     "exposure": 0.699956,
+     "gross_return_pct": 81.667907,
+     "cost_drag_pct": 32.3925,
+     "funding_pct": -0.2905
+    }
+   },
+   {
+    "symbol": "DOGEUSDT",
+    "timeframe": "4h",
+    "params": {
+     "allow_short": true,
+     "lookback": 10,
+     "threshold": 0.0,
+     "vol_window": 20
+    },
+    "is_metrics": {
+     "n_bars": 4556.0,
+     "n_trades": 663.0,
+     "trades_per_year": 318.69403,
+     "total_return_pct": 69.904322,
+     "sharpe": 1.164188,
+     "sortino": 1.320087,
+     "sharpe_per_obs": 0.024877,
+     "max_drawdown_pct": 15.750224,
+     "profit_factor": 1.237268,
+     "win_rate": 0.3273,
+     "exposure": 0.99561,
+     "gross_return_pct": 97.947326,
+     "cost_drag_pct": 39.05475,
+     "funding_pct": -0.309
+    }
+   }
+  ],
+  "meanrev_z": [
+   {
+    "symbol": "XRPUSDT",
+    "timeframe": "4h",
+    "params": {
+     "allow_short": false,
+     "entry_z": 2.5,
+     "exit_z": 0.0,
+     "regime_filter": false,
+     "regime_max_dev": 0.1,
+     "vol_window": 50,
+     "z_window": 100
+    },
+    "is_metrics": {
+     "n_bars": 4556.0,
+     "n_trades": 21.0,
+     "trades_per_year": 10.094381,
+     "total_return_pct": 35.622842,
+     "sharpe": 1.220017,
+     "sortino": 0.616706,
+     "sharpe_per_obs": 0.02607,
+     "max_drawdown_pct": 8.84144,
+     "profit_factor": 5.22021,
+     "win_rate": 0.809524,
+     "exposure": 0.248683,
+     "gross_return_pct": 35.675944,
+     "cost_drag_pct": 1.7115,
+     "funding_pct": 1.82375
+    }
+   },
+   {
+    "symbol": "XRPUSDT",
+    "timeframe": "4h",
+    "params": {
+     "allow_short": false,
+     "entry_z": 2.5,
+     "exit_z": 0.0,
+     "regime_filter": false,
+     "regime_max_dev": 0.25,
+     "vol_window": 50,
+     "z_window": 100
+    },
+    "is_metrics": {
+     "n_bars": 4556.0,
+     "n_trades": 21.0,
+     "trades_per_year": 10.094381,
+     "total_return_pct": 35.622842,
+     "sharpe": 1.220017,
+     "sortino": 0.616706,
+     "sharpe_per_obs": 0.02607,
+     "max_drawdown_pct": 8.84144,
+     "profit_factor": 5.22021,
+     "win_rate": 0.809524,
+     "exposure": 0.248683,
+     "gross_return_pct": 35.675944,
+     "cost_drag_pct": 1.7115,
+     "funding_pct": 1.82375
+    }
+   },
+   {
+    "symbol": "XRPUSDT",
+    "timeframe": "4h",
+    "params": {
+     "allow_short": false,
+     "entry_z": 2.5,
+     "exit_z": 0.0,
+     "regime_filter": false,
+     "regime_max_dev": 0.1,
+     "vol_window": 20,
+     "z_window": 100
+    },
+    "is_metrics": {
+     "n_bars": 4556.0,
+     "n_trades": 21.0,
+     "trades_per_year": 10.094381,
+     "total_return_pct": 33.795397,
+     "sharpe": 1.206275,
+     "sortino": 0.607336,
+     "sharpe_per_obs": 0.025777,
+     "max_drawdown_pct": 8.827775,
+     "profit_factor": 6.498536,
+     "win_rate": 0.761905,
+     "exposure": 0.248683,
+     "gross_return_pct": 34.925234,
+     "cost_drag_pct": 2.31,
+     "funding_pct": 1.94575
+    }
+   }
+  ],
+  "ma_cross": [
+   {
+    "symbol": "AVAXUSDT",
+    "timeframe": "1h",
+    "params": {
+     "allow_short": true,
+     "fast": 10,
+     "slow": 50,
+     "vol_window": 20
+    },
+    "is_metrics": {
+     "n_bars": 18223.0,
+     "n_trades": 448.0,
+     "trades_per_year": 215.358613,
+     "total_return_pct": 119.731928,
+     "sharpe": 1.664036,
+     "sortino": 1.785299,
+     "sharpe_per_obs": 0.017779,
+     "max_drawdown_pct": 18.618443,
+     "profit_factor": 1.403471,
+     "win_rate": 0.3125,
+     "exposure": 0.997256,
+     "gross_return_pct": 121.317349,
+     "cost_drag_pct": 37.00725,
+     "funding_pct": -0.675063
+    }
+   },
+   {
+    "symbol": "AVAXUSDT",
+    "timeframe": "1h",
+    "params": {
+     "allow_short": true,
+     "fast": 10,
+     "slow": 50,
+     "vol_window": 50
+    },
+    "is_metrics": {
+     "n_bars": 18223.0,
+     "n_trades": 448.0,
+     "trades_per_year": 215.358613,
+     "total_return_pct": 105.056427,
+     "sharpe": 1.606844,
+     "sortino": 1.734346,
+     "sharpe_per_obs": 0.017168,
+     "max_drawdown_pct": 14.446612,
+     "profit_factor": 1.415086,
+     "win_rate": 0.308036,
+     "exposure": 0.997256,
+     "gross_return_pct": 103.306643,
+     "cost_drag_pct": 26.5965,
+     "funding_pct": -0.665188
+    }
+   },
+   {
+    "symbol": "AVAXUSDT",
+    "timeframe": "1h",
+    "params": {
+     "allow_short": true,
+     "fast": 10,
+     "slow": 100,
+     "vol_window": 20
+    },
+    "is_metrics": {
+     "n_bars": 18223.0,
+     "n_trades": 297.0,
+     "trades_per_year": 142.771223,
+     "total_return_pct": 107.561906,
+     "sharpe": 1.552704,
+     "sortino": 1.642262,
+     "sharpe_per_obs": 0.01659,
+     "max_drawdown_pct": 18.381749,
+     "profit_factor": 1.497436,
+     "win_rate": 0.292929,
+     "exposure": 0.994512,
+     "gross_return_pct": 107.603404,
+     "cost_drag_pct": 29.11125,
+     "funding_pct": -0.79375
+    }
+   }
+  ],
+  "carry": [
+   {
+    "symbol": "BTCUSDT",
+    "timeframe": "8h_funding",
+    "params": {
+     "allow_reverse": false,
+     "lookback": 3,
+     "persist": true,
+     "threshold": 0.0
+    },
+    "is_metrics": {
+     "symbol": "BTCUSDT",
+     "n_periods": 2854.0,
+     "n_changes": 1.0,
+     "exposure": 0.998949,
+     "gross_funding_pct": 21.634375,
+     "cost_pct": 0.21,
+     "net_return_pct": 23.889202,
+     "net_apr_pct": 9.165619,
+     "sharpe": 21.95461,
+     "sharpe_per_obs": 0.663466,
+     "sortino": 23.525909,
+     "max_drawdown_pct": 0.201597,
+     "win_rate": 0.840575
+    }
+   },
+   {
+    "symbol": "BTCUSDT",
+    "timeframe": "8h_funding",
+    "params": {
+     "allow_reverse": false,
+     "lookback": 21,
+     "persist": true,
+     "threshold": 0.0
+    },
+    "is_metrics": {
+     "symbol": "BTCUSDT",
+     "n_periods": 2854.0,
+     "n_changes": 1.0,
+     "exposure": 0.992992,
+     "gross_funding_pct": 21.5869,
+     "cost_pct": 0.21,
+     "net_return_pct": 23.830396,
+     "net_apr_pct": 9.143057,
+     "sharpe": 21.86733,
+     "sharpe_per_obs": 0.660828,
+     "sortino": 23.162004,
+     "max_drawdown_pct": 0.203875,
+     "win_rate": 0.83602
+    }
+   },
+   {
+    "symbol": "BTCUSDT",
+    "timeframe": "8h_funding",
+    "params": {
+     "allow_reverse": false,
+     "lookback": 1,
+     "persist": true,
+     "threshold": 0.0
+    },
+    "is_metrics": {
+     "symbol": "BTCUSDT",
+     "n_periods": 2854.0,
+     "n_changes": 1.0,
+     "exposure": 0.99965,
+     "gross_funding_pct": 21.634562,
+     "cost_pct": 0.21,
+     "net_return_pct": 23.889407,
+     "net_apr_pct": 9.165697,
+     "sharpe": 21.825053,
+     "sharpe_per_obs": 0.659551,
+     "sortino": 22.58388,
+     "max_drawdown_pct": 0.211954,
+     "win_rate": 0.841275
+    }
+   }
+  ]
+ },
+ "holdout": {
+  "breakout": [
+   {
+    "symbol": "XRPUSDT",
+    "timeframe": "4h",
+    "params": {
+     "allow_short": false,
+     "channel": 100,
+     "trend_filter": true,
+     "trend_ma": 100,
+     "vol_window": 50
+    },
+    "is_metrics": {
+     "n_bars": 4556.0,
+     "n_trades": 34.0,
+     "trades_per_year": 16.343284,
+     "total_return_pct": 44.632563,
+     "sharpe": 1.480953,
+     "sortino": 0.879078,
+     "sharpe_per_obs": 0.031646,
+     "max_drawdown_pct": 11.440622,
+     "profit_factor": 3.192126,
+     "win_rate": 0.294118,
+     "exposure": 0.261194,
+     "gross_return_pct": 42.489423,
+     "cost_drag_pct": 2.268,
+     "funding_pct": 1.696
+    },
+    "ho_metrics": {
+     "n_bars": 1087.0,
+     "n_trades": 12.0,
+     "trades_per_year": 24.176633,
+     "total_return_pct": 0.943845,
+     "sharpe": 0.206462,
+     "sortino": 0.127939,
+     "sharpe_per_obs": 0.004412,
+     "max_drawdown_pct": 6.743792,
+     "profit_factor": 1.224606,
+     "win_rate": 0.25,
+     "exposure": 0.270469,
+     "gross_return_pct": 3.011238,
+     "cost_drag_pct": 1.07625,
+     "funding_pct": 0.53275,
+     "dsr_true_ntrials": 2.5e-05,
+     "envelope": {
+      "n_trials_total": 9200,
+      "n_obs": 1087,
+      "e_max_sharpe_per_obs_h0": 0.127539,
+      "e_max_sharpe_annualized_h0": 5.9685,
+      "min_sharpe_ann_to_pass_dsr95": 8.3227
+     }
+    }
+   },
+   {
+    "symbol": "DOGEUSDT",
+    "timeframe": "4h",
+    "params": {
+     "allow_short": true,
+     "channel": 100,
+     "trend_filter": true,
+     "trend_ma": 100,
+     "vol_window": 20
+    },
+    "is_metrics": {
+     "n_bars": 4556.0,
+     "n_trades": 91.0,
+     "trades_per_year": 43.742318,
+     "total_return_pct": 63.967912,
+     "sharpe": 1.245904,
+     "sortino": 1.216841,
+     "sharpe_per_obs": 0.026623,
+     "max_drawdown_pct": 12.550298,
+     "profit_factor": 2.001376,
+     "win_rate": 0.285714,
+     "exposure": 0.728929,
+     "gross_return_pct": 59.705079,
+     "cost_drag_pct": 7.14525,
+     "funding_pct": -1.38175
+    },
+    "ho_metrics": {
+     "n_bars": 1091.0,
+     "n_trades": 30.0,
+     "trades_per_year": 60.219982,
+     "total_return_pct": 10.1608,
+     "sharpe": 1.062435,
+     "sortino": 1.000712,
+     "sharpe_per_obs": 0.022703,
+     "max_drawdown_pct": 13.132044,
+     "profit_factor": 1.821957,
+     "win_rate": 0.233333,
+     "exposure": 0.781852,
+     "gross_return_pct": 14.245252,
+     "cost_drag_pct": 4.15275,
+     "funding_pct": -0.5995,
+     "dsr_true_ntrials": 0.000277,
+     "envelope": {
+      "n_trials_total": 9200,
+      "n_obs": 1091,
+      "e_max_sharpe_per_obs_h0": 0.127305,
+      "e_max_sharpe_annualized_h0": 5.9575,
+      "min_sharpe_ann_to_pass_dsr95": 8.3073
+     }
+    }
+   },
+   {
+    "symbol": "AVAXUSDT",
+    "timeframe": "1h",
+    "params": {
+     "allow_short": true,
+     "channel": 55,
+     "trend_filter": false,
+     "trend_ma": 100,
+     "vol_window": 50
+    },
+    "is_metrics": {
+     "n_bars": 18223.0,
+     "n_trades": 159.0,
+     "trades_per_year": 76.433079,
+     "total_return_pct": 70.946562,
+     "sharpe": 1.222756,
+     "sortino": 1.296491,
+     "sharpe_per_obs": 0.013064,
+     "max_drawdown_pct": 11.693302,
+     "profit_factor": 1.481777,
+     "win_rate": 0.433962,
+     "exposure": 0.996104,
+     "gross_return_pct": 70.160757,
+     "cost_drag_pct": 11.62875,
+     "funding_pct": -0.722
+    },
+    "ho_metrics": {
+     "n_bars": 4364.0,
+     "n_trades": 37.0,
+     "trades_per_year": 74.271311,
+     "total_return_pct": -16.817803,
+     "sharpe": -1.480622,
+     "sortino": -1.446384,
+     "sharpe_per_obs": -0.015819,
+     "max_drawdown_pct": 24.990447,
+     "profit_factor": 0.615257,
+     "win_rate": 0.27027,
+     "exposure": 0.998625,
+     "gross_return_pct": -13.574997,
+     "cost_drag_pct": 3.78525,
+     "funding_pct": -0.282813,
+     "dsr_true_ntrials": 0.0,
+     "envelope": {
+      "n_trials_total": 9200,
+      "n_obs": 4364,
+      "e_max_sharpe_per_obs_h0": 0.063652,
+      "e_max_sharpe_annualized_h0": 5.9575,
+      "min_sharpe_ann_to_pass_dsr95": 8.2928
+     }
+    }
+   }
+  ],
+  "momentum": [
+   {
+    "symbol": "DOGEUSDT",
+    "timeframe": "4h",
+    "params": {
+     "allow_short": false,
+     "lookback": 10,
+     "threshold": 0.05,
+     "vol_window": 20
+    },
+    "is_metrics": {
+     "n_bars": 4556.0,
+     "n_trades": 187.0,
+     "trades_per_year": 89.88806,
+     "total_return_pct": 31.779505,
+     "sharpe": 1.24798,
+     "sortino": 0.809124,
+     "sharpe_per_obs": 0.026668,
+     "max_drawdown_pct": 7.564497,
+     "profit_factor": 1.62359,
+     "win_rate": 0.368984,
+     "exposure": 0.17669,
+     "gross_return_pct": 38.730235,
+     "cost_drag_pct": 8.9355,
+     "funding_pct": 0.91975
+    },
+    "ho_metrics": {
+     "n_bars": 1091.0,
+     "n_trades": 23.0,
+     "trades_per_year": 46.168653,
+     "total_return_pct": 2.543502,
+     "sharpe": 0.669813,
+     "sortino": 0.268219,
+     "sharpe_per_obs": 0.014313,
+     "max_drawdown_pct": 5.102898,
+     "profit_factor": 1.472819,
+     "win_rate": 0.347826,
+     "exposure": 0.07791,
+     "gross_return_pct": 4.263176,
+     "cost_drag_pct": 1.47,
+     "funding_pct": 0.1225,
+     "dsr_true_ntrials": 9.6e-05,
+     "envelope": {
+      "n_trials_total": 9200,
+      "n_obs": 1091,
+      "e_max_sharpe_per_obs_h0": 0.127305,
+      "e_max_sharpe_annualized_h0": 5.9575,
+      "min_sharpe_ann_to_pass_dsr95": 8.3073
+     }
+    }
+   },
+   {
+    "symbol": "AVAXUSDT",
+    "timeframe": "4h",
+    "params": {
+     "allow_short": true,
+     "lookback": 10,
+     "threshold": 0.02,
+     "vol_window": 20
+    },
+    "is_metrics": {
+     "n_bars": 4556.0,
+     "n_trades": 581.0,
+     "trades_per_year": 279.277875,
+     "total_return_pct": 57.227794,
+     "sharpe": 1.166904,
+     "sortino": 1.320867,
+     "sharpe_per_obs": 0.024935,
+     "max_drawdown_pct": 13.087114,
+     "profit_factor": 1.362926,
+     "win_rate": 0.36833,
+     "exposure": 0.699956,
+     "gross_return_pct": 81.667907,
+     "cost_drag_pct": 32.3925,
+     "funding_pct": -0.2905
+    },
+    "ho_metrics": {
+     "n_bars": 1091.0,
+     "n_trades": 150.0,
+     "trades_per_year": 301.099908,
+     "total_return_pct": -28.812607,
+     "sharpe": -3.680886,
+     "sortino": -3.282192,
+     "sharpe_per_obs": -0.078656,
+     "max_drawdown_pct": 33.879756,
+     "profit_factor": 0.560336,
+     "win_rate": 0.246667,
+     "exposure": 0.530706,
+     "gross_return_pct": -22.15359,
+     "cost_drag_pct": 11.00925,
+     "funding_pct": 0.003,
+     "dsr_true_ntrials": 0.0,
+     "envelope": {
+      "n_trials_total": 9200,
+      "n_obs": 1091,
+      "e_max_sharpe_per_obs_h0": 0.127305,
+      "e_max_sharpe_annualized_h0": 5.9575,
+      "min_sharpe_ann_to_pass_dsr95": 8.3073
+     }
+    }
+   },
+   {
+    "symbol": "DOGEUSDT",
+    "timeframe": "4h",
+    "params": {
+     "allow_short": true,
+     "lookback": 10,
+     "threshold": 0.0,
+     "vol_window": 20
+    },
+    "is_metrics": {
+     "n_bars": 4556.0,
+     "n_trades": 663.0,
+     "trades_per_year": 318.69403,
+     "total_return_pct": 69.904322,
+     "sharpe": 1.164188,
+     "sortino": 1.320087,
+     "sharpe_per_obs": 0.024877,
+     "max_drawdown_pct": 15.750224,
+     "profit_factor": 1.237268,
+     "win_rate": 0.3273,
+     "exposure": 0.99561,
+     "gross_return_pct": 97.947326,
+     "cost_drag_pct": 39.05475,
+     "funding_pct": -0.309
+    },
+    "ho_metrics": {
+     "n_bars": 1091.0,
+     "n_trades": 169.0,
+     "trades_per_year": 339.23923,
+     "total_return_pct": -22.568424,
+     "sharpe": -1.943545,
+     "sortino": -2.030394,
+     "sharpe_per_obs": -0.041531,
+     "max_drawdown_pct": 32.695529,
+     "profit_factor": 0.70897,
+     "win_rate": 0.272189,
+     "exposure": 0.99725,
+     "gross_return_pct": -6.173431,
+     "cost_drag_pct": 18.0075,
+     "funding_pct": -0.13575,
+     "dsr_true_ntrials": 0.0,
+     "envelope": {
+      "n_trials_total": 9200,
+      "n_obs": 1091,
+      "e_max_sharpe_per_obs_h0": 0.127305,
+      "e_max_sharpe_annualized_h0": 5.9575,
+      "min_sharpe_ann_to_pass_dsr95": 8.3073
+     }
+    }
+   }
+  ],
+  "meanrev_z": [
+   {
+    "symbol": "XRPUSDT",
+    "timeframe": "4h",
+    "params": {
+     "allow_short": false,
+     "entry_z": 2.5,
+     "exit_z": 0.0,
+     "regime_filter": false,
+     "regime_max_dev": 0.1,
+     "vol_window": 50,
+     "z_window": 100
+    },
+    "is_metrics": {
+     "n_bars": 4556.0,
+     "n_trades": 21.0,
+     "trades_per_year": 10.094381,
+     "total_return_pct": 35.622842,
+     "sharpe": 1.220017,
+     "sortino": 0.616706,
+     "sharpe_per_obs": 0.02607,
+     "max_drawdown_pct": 8.84144,
+     "profit_factor": 5.22021,
+     "win_rate": 0.809524,
+     "exposure": 0.248683,
+     "gross_return_pct": 35.675944,
+     "cost_drag_pct": 1.7115,
+     "funding_pct": 1.82375
+    },
+    "ho_metrics": {
+     "n_bars": 1087.0,
+     "n_trades": 3.0,
+     "trades_per_year": 6.044158,
+     "total_return_pct": -0.297231,
+     "sharpe": -0.009627,
+     "sortino": -0.004445,
+     "sharpe_per_obs": -0.000206,
+     "max_drawdown_pct": 10.288297,
+     "profit_factor": 1.012482,
+     "win_rate": 0.666667,
+     "exposure": 0.185833,
+     "gross_return_pct": 0.62728,
+     "cost_drag_pct": 0.252,
+     "funding_pct": 0.42325,
+     "dsr_true_ntrials": 1.3e-05,
+     "envelope": {
+      "n_trials_total": 9200,
+      "n_obs": 1087,
+      "e_max_sharpe_per_obs_h0": 0.127539,
+      "e_max_sharpe_annualized_h0": 5.9685,
+      "min_sharpe_ann_to_pass_dsr95": 8.3227
+     }
+    }
+   },
+   {
+    "symbol": "XRPUSDT",
+    "timeframe": "4h",
+    "params": {
+     "allow_short": false,
+     "entry_z": 2.5,
+     "exit_z": 0.0,
+     "regime_filter": false,
+     "regime_max_dev": 0.25,
+     "vol_window": 50,
+     "z_window": 100
+    },
+    "is_metrics": {
+     "n_bars": 4556.0,
+     "n_trades": 21.0,
+     "trades_per_year": 10.094381,
+     "total_return_pct": 35.622842,
+     "sharpe": 1.220017,
+     "sortino": 0.616706,
+     "sharpe_per_obs": 0.02607,
+     "max_drawdown_pct": 8.84144,
+     "profit_factor": 5.22021,
+     "win_rate": 0.809524,
+     "exposure": 0.248683,
+     "gross_return_pct": 35.675944,
+     "cost_drag_pct": 1.7115,
+     "funding_pct": 1.82375
+    },
+    "ho_metrics": {
+     "n_bars": 1087.0,
+     "n_trades": 3.0,
+     "trades_per_year": 6.044158,
+     "total_return_pct": -0.297231,
+     "sharpe": -0.009627,
+     "sortino": -0.004445,
+     "sharpe_per_obs": -0.000206,
+     "max_drawdown_pct": 10.288297,
+     "profit_factor": 1.012482,
+     "win_rate": 0.666667,
+     "exposure": 0.185833,
+     "gross_return_pct": 0.62728,
+     "cost_drag_pct": 0.252,
+     "funding_pct": 0.42325,
+     "dsr_true_ntrials": 1.3e-05,
+     "envelope": {
+      "n_trials_total": 9200,
+      "n_obs": 1087,
+      "e_max_sharpe_per_obs_h0": 0.127539,
+      "e_max_sharpe_annualized_h0": 5.9685,
+      "min_sharpe_ann_to_pass_dsr95": 8.3227
+     }
+    }
+   },
+   {
+    "symbol": "XRPUSDT",
+    "timeframe": "4h",
+    "params": {
+     "allow_short": false,
+     "entry_z": 2.5,
+     "exit_z": 0.0,
+     "regime_filter": false,
+     "regime_max_dev": 0.1,
+     "vol_window": 20,
+     "z_window": 100
+    },
+    "is_metrics": {
+     "n_bars": 4556.0,
+     "n_trades": 21.0,
+     "trades_per_year": 10.094381,
+     "total_return_pct": 33.795397,
+     "sharpe": 1.206275,
+     "sortino": 0.607336,
+     "sharpe_per_obs": 0.025777,
+     "max_drawdown_pct": 8.827775,
+     "profit_factor": 6.498536,
+     "win_rate": 0.761905,
+     "exposure": 0.248683,
+     "gross_return_pct": 34.925234,
+     "cost_drag_pct": 2.31,
+     "funding_pct": 1.94575
+    },
+    "ho_metrics": {
+     "n_bars": 1087.0,
+     "n_trades": 3.0,
+     "trades_per_year": 6.044158,
+     "total_return_pct": -1.252123,
+     "sharpe": -0.213225,
+     "sortino": -0.096995,
+     "sharpe_per_obs": -0.004556,
+     "max_drawdown_pct": 10.590108,
+     "profit_factor": 0.801142,
+     "win_rate": 0.666667,
+     "exposure": 0.185833,
+     "gross_return_pct": -0.248002,
+     "cost_drag_pct": 0.378,
+     "funding_pct": 0.40075,
+     "dsr_true_ntrials": 7e-06,
+     "envelope": {
+      "n_trials_total": 9200,
+      "n_obs": 1087,
+      "e_max_sharpe_per_obs_h0": 0.127539,
+      "e_max_sharpe_annualized_h0": 5.9685,
+      "min_sharpe_ann_to_pass_dsr95": 8.3227
+     }
+    }
+   }
+  ],
+  "ma_cross": [
+   {
+    "symbol": "AVAXUSDT",
+    "timeframe": "1h",
+    "params": {
+     "allow_short": true,
+     "fast": 10,
+     "slow": 50,
+     "vol_window": 20
+    },
+    "is_metrics": {
+     "n_bars": 18223.0,
+     "n_trades": 448.0,
+     "trades_per_year": 215.358613,
+     "total_return_pct": 119.731928,
+     "sharpe": 1.664036,
+     "sortino": 1.785299,
+     "sharpe_per_obs": 0.017779,
+     "max_drawdown_pct": 18.618443,
+     "profit_factor": 1.403471,
+     "win_rate": 0.3125,
+     "exposure": 0.997256,
+     "gross_return_pct": 121.317349,
+     "cost_drag_pct": 37.00725,
+     "funding_pct": -0.675063
+    },
+    "ho_metrics": {
+     "n_bars": 4364.0,
+     "n_trades": 151.0,
+     "trades_per_year": 303.107241,
+     "total_return_pct": -46.060732,
+     "sharpe": -4.846235,
+     "sortino": -4.878394,
+     "sharpe_per_obs": -0.051779,
+     "max_drawdown_pct": 52.648063,
+     "profit_factor": 0.414446,
+     "win_rate": 0.145695,
+     "exposure": 0.999771,
+     "gross_return_pct": -41.88179,
+     "cost_drag_pct": 18.34875,
+     "funding_pct": -0.050938,
+     "dsr_true_ntrials": 0.0,
+     "envelope": {
+      "n_trials_total": 9200,
+      "n_obs": 4364,
+      "e_max_sharpe_per_obs_h0": 0.063652,
+      "e_max_sharpe_annualized_h0": 5.9575,
+      "min_sharpe_ann_to_pass_dsr95": 8.2928
+     }
+    }
+   },
+   {
+    "symbol": "AVAXUSDT",
+    "timeframe": "1h",
+    "params": {
+     "allow_short": true,
+     "fast": 10,
+     "slow": 50,
+     "vol_window": 50
+    },
+    "is_metrics": {
+     "n_bars": 18223.0,
+     "n_trades": 448.0,
+     "trades_per_year": 215.358613,
+     "total_return_pct": 105.056427,
+     "sharpe": 1.606844,
+     "sortino": 1.734346,
+     "sharpe_per_obs": 0.017168,
+     "max_drawdown_pct": 14.446612,
+     "profit_factor": 1.415086,
+     "win_rate": 0.308036,
+     "exposure": 0.997256,
+     "gross_return_pct": 103.306643,
+     "cost_drag_pct": 26.5965,
+     "funding_pct": -0.665188
+    },
+    "ho_metrics": {
+     "n_bars": 4364.0,
+     "n_trades": 151.0,
+     "trades_per_year": 303.107241,
+     "total_return_pct": -40.125341,
+     "sharpe": -4.358931,
+     "sortino": -4.370329,
+     "sharpe_per_obs": -0.046572,
+     "max_drawdown_pct": 47.856773,
+     "profit_factor": 0.432418,
+     "win_rate": 0.152318,
+     "exposure": 0.999771,
+     "gross_return_pct": -36.834914,
+     "cost_drag_pct": 13.19325,
+     "funding_pct": -0.0585,
+     "dsr_true_ntrials": 0.0,
+     "envelope": {
+      "n_trials_total": 9200,
+      "n_obs": 4364,
+      "e_max_sharpe_per_obs_h0": 0.063652,
+      "e_max_sharpe_annualized_h0": 5.9575,
+      "min_sharpe_ann_to_pass_dsr95": 8.2928
+     }
+    }
+   },
+   {
+    "symbol": "AVAXUSDT",
+    "timeframe": "1h",
+    "params": {
+     "allow_short": true,
+     "fast": 10,
+     "slow": 100,
+     "vol_window": 20
+    },
+    "is_metrics": {
+     "n_bars": 18223.0,
+     "n_trades": 297.0,
+     "trades_per_year": 142.771223,
+     "total_return_pct": 107.561906,
+     "sharpe": 1.552704,
+     "sortino": 1.642262,
+     "sharpe_per_obs": 0.01659,
+     "max_drawdown_pct": 18.381749,
+     "profit_factor": 1.497436,
+     "win_rate": 0.292929,
+     "exposure": 0.994512,
+     "gross_return_pct": 107.603404,
+     "cost_drag_pct": 29.11125,
+     "funding_pct": -0.79375
+    },
+    "ho_metrics": {
+     "n_bars": 4364.0,
+     "n_trades": 111.0,
+     "trades_per_year": 222.813932,
+     "total_return_pct": -47.308908,
+     "sharpe": -5.088178,
+     "sortino": -5.013226,
+     "sharpe_per_obs": -0.054364,
+     "max_drawdown_pct": 50.822039,
+     "profit_factor": 0.335181,
+     "win_rate": 0.153153,
+     "exposure": 0.999771,
+     "gross_return_pct": -48.365448,
+     "cost_drag_pct": 14.35875,
+     "funding_pct": -0.173313,
+     "dsr_true_ntrials": 0.0,
+     "envelope": {
+      "n_trials_total": 9200,
+      "n_obs": 4364,
+      "e_max_sharpe_per_obs_h0": 0.063652,
+      "e_max_sharpe_annualized_h0": 5.9575,
+      "min_sharpe_ann_to_pass_dsr95": 8.2928
+     }
+    }
+   }
+  ],
+  "carry": [
+   {
+    "symbol": "BTCUSDT",
+    "timeframe": "8h_funding",
+    "params": {
+     "allow_reverse": false,
+     "lookback": 3,
+     "persist": true,
+     "threshold": 0.0
+    },
+    "is_metrics": {
+     "symbol": "BTCUSDT",
+     "n_periods": 2854.0,
+     "n_changes": 1.0,
+     "exposure": 0.998949,
+     "gross_funding_pct": 21.634375,
+     "cost_pct": 0.21,
+     "net_return_pct": 23.889202,
+     "net_apr_pct": 9.165619,
+     "sharpe": 21.95461,
+     "sharpe_per_obs": 0.663466,
+     "sortino": 23.525909,
+     "max_drawdown_pct": 0.201597,
+     "win_rate": 0.840575
+    },
+    "ho_metrics": {
+     "symbol": "BTCUSDT",
+     "n_periods": 546.0,
+     "n_changes": 1.0,
+     "exposure": 0.996337,
+     "gross_funding_pct": 1.41774,
+     "cost_pct": 0.21,
+     "net_return_pct": 1.214773,
+     "net_apr_pct": 2.43622,
+     "sharpe": 7.314032,
+     "sharpe_per_obs": 0.221029,
+     "sortino": 4.081792,
+     "max_drawdown_pct": 0.330329,
+     "win_rate": 0.738095,
+     "dsr_true_ntrials": 0.828286,
+     "envelope": {
+      "n_trials_total": 9200,
+      "n_obs": 546,
+      "e_max_sharpe_per_obs_h0": 0.179954,
+      "e_max_sharpe_annualized_h0": 5.9548,
+      "min_sharpe_ann_to_pass_dsr95": 8.3229
+     }
+    }
+   },
+   {
+    "symbol": "BTCUSDT",
+    "timeframe": "8h_funding",
+    "params": {
+     "allow_reverse": false,
+     "lookback": 21,
+     "persist": true,
+     "threshold": 0.0
+    },
+    "is_metrics": {
+     "symbol": "BTCUSDT",
+     "n_periods": 2854.0,
+     "n_changes": 1.0,
+     "exposure": 0.992992,
+     "gross_funding_pct": 21.5869,
+     "cost_pct": 0.21,
+     "net_return_pct": 23.830396,
+     "net_apr_pct": 9.143057,
+     "sharpe": 21.86733,
+     "sharpe_per_obs": 0.660828,
+     "sortino": 23.162004,
+     "max_drawdown_pct": 0.203875,
+     "win_rate": 0.83602
+    },
+    "ho_metrics": {
+     "symbol": "BTCUSDT",
+     "n_periods": 546.0,
+     "n_changes": 1.0,
+     "exposure": 0.96337,
+     "gross_funding_pct": 1.415904,
+     "cost_pct": 0.21,
+     "net_return_pct": 1.212911,
+     "net_apr_pct": 2.432487,
+     "sharpe": 7.262689,
+     "sharpe_per_obs": 0.219478,
+     "sortino": 3.92763,
+     "max_drawdown_pct": 0.332162,
+     "win_rate": 0.71978,
+     "dsr_true_ntrials": 0.819061,
+     "envelope": {
+      "n_trials_total": 9200,
+      "n_obs": 546,
+      "e_max_sharpe_per_obs_h0": 0.179954,
+      "e_max_sharpe_annualized_h0": 5.9548,
+      "min_sharpe_ann_to_pass_dsr95": 8.3229
+     }
+    }
+   },
+   {
+    "symbol": "BTCUSDT",
+    "timeframe": "8h_funding",
+    "params": {
+     "allow_reverse": false,
+     "lookback": 1,
+     "persist": true,
+     "threshold": 0.0
+    },
+    "is_metrics": {
+     "symbol": "BTCUSDT",
+     "n_periods": 2854.0,
+     "n_changes": 1.0,
+     "exposure": 0.99965,
+     "gross_funding_pct": 21.634562,
+     "cost_pct": 0.21,
+     "net_return_pct": 23.889407,
+     "net_apr_pct": 9.165697,
+     "sharpe": 21.825053,
+     "sharpe_per_obs": 0.659551,
+     "sortino": 22.58388,
+     "max_drawdown_pct": 0.211954,
+     "win_rate": 0.841275
+    },
+    "ho_metrics": {
+     "symbol": "BTCUSDT",
+     "n_periods": 546.0,
+     "n_changes": 1.0,
+     "exposure": 0.998168,
+     "gross_funding_pct": 1.425827,
+     "cost_pct": 0.21,
+     "net_return_pct": 1.22297,
+     "net_apr_pct": 2.45266,
+     "sharpe": 7.529255,
+     "sharpe_per_obs": 0.227533,
+     "sortino": 4.220103,
+     "max_drawdown_pct": 0.322256,
+     "win_rate": 0.739927,
+     "dsr_true_ntrials": 0.863603,
+     "envelope": {
+      "n_trials_total": 9200,
+      "n_obs": 546,
+      "e_max_sharpe_per_obs_h0": 0.179954,
+      "e_max_sharpe_annualized_h0": 5.9548,
+      "min_sharpe_ann_to_pass_dsr95": 8.3229
+     }
+    }
+   }
+  ]
+ },
+ "pbo_by_family": {
+  "breakout": {
+   "pbo": 0.8095,
+   "n_combinations": 252,
+   "n_configs": 3,
+   "n_observations": 1086,
+   "n_splits": 10,
+   "threshold": 0.3,
+   "passes": false,
+   "mean_is_sharpe": 0.0355,
+   "mean_oos_sharpe": -0.0148,
+   "degradation_slope": -0.727,
+   "error": null
+  },
+  "momentum": {
+   "pbo": 0.5,
+   "n_combinations": 252,
+   "n_configs": 3,
+   "n_observations": 1090,
+   "n_splits": 10,
+   "threshold": 0.3,
+   "passes": false,
+   "mean_is_sharpe": 0.0096,
+   "mean_oos_sharpe": -0.0225,
+   "degradation_slope": -0.5789,
+   "error": null
+  },
+  "meanrev_z": {
+   "pbo": 1.0,
+   "n_combinations": 252,
+   "n_configs": 3,
+   "n_observations": 1086,
+   "n_splits": 10,
+   "threshold": 0.3,
+   "passes": false,
+   "mean_is_sharpe": 0.0171,
+   "mean_oos_sharpe": 0.0168,
+   "degradation_slope": -0.9638,
+   "error": null
+  },
+  "ma_cross": {
+   "pbo": 0.5,
+   "n_combinations": 252,
+   "n_configs": 3,
+   "n_observations": 4363,
+   "n_splits": 10,
+   "threshold": 0.3,
+   "passes": false,
+   "mean_is_sharpe": -0.0456,
+   "mean_oos_sharpe": -0.0518,
+   "degradation_slope": -0.8487,
+   "error": null
+  },
+  "carry": {
+   "pbo": 0.6746,
+   "n_combinations": 252,
+   "n_configs": 3,
+   "n_observations": 545,
+   "n_splits": 10,
+   "threshold": 0.3,
+   "passes": false,
+   "mean_is_sharpe": 0.4227,
+   "mean_oos_sharpe": 0.4207,
+   "degradation_slope": -0.8878,
+   "error": null
+  }
+ },
+ "search_errors": []
+}
