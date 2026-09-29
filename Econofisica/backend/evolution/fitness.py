@@ -72,11 +72,52 @@ _DEFAULT_FEE_RATE = 0.001
 # Threshold de trade count para penalidade quadrática
 _TRADE_TARGET = 50
 
-# Degrees-of-freedom: n_trades mínimo por parâmetro ativo para significância estatística
-# Regra: precisa de ≥2x trades por parâmetro efetivo (28 base + ~1 por feature flag)
-_DOF_TRADES_PER_PARAM = 2.0
-_DOF_BASE_PARAMS = 28  # Params sempre ativos (regime, kalman, MAs, weights, micro, risk)
+# Degrees-of-freedom: n_trades minimo por parametro EVOLUIDO.
+#
+# Fase 0 (2026-09-28): 2,0 -> 10,0. A regra de "2 trades por parametro" era um
+# selo de aprovacao para o overfitting: a leva v2 ajustou 44 parametros livres
+# com 49 a 187 trades (1,11 a 4,25 obs/param, mediana 2,09) e a penalidade de
+# DoF nem chegava a morder. A pratica padrao em aprendizado estatistico e
+# 10-30 observacoes por parametro.
+#
+# `_DOF_BASE_PARAMS` deixa de ser 28 hardcoded: o numero de parametros e lido
+# do conjunto que a evolucao REALMENTE esta buscando (8 no genoma v3, 44 no
+# legado), via _dof_param_count(). Fixar em 28 fazia a penalidade ignorar a
+# reducao de espaco de busca.
+_DOF_TRADES_PER_PARAM = 10.0
+_DOF_BASE_PARAMS = 28  # fallback para o genoma legado de 44 genes
 _DOF_PENALTY_MAX = 0.12  # Penalidade máxima por insuficiência de DoF
+
+
+def funding_per_bar(bar_minutes: float) -> float:
+    """
+    Funding pro-rata por barra, como fração do notional.
+
+    Perp liquida funding a cada 8h (480 min). Uma barra de 4h paga metade da
+    taxa de 8h. Retorna 0 quando desabilitado em settings.
+    """
+    try:
+        from backend.config.settings import settings
+
+        if not settings.funding_enabled:
+            return 0.0
+        return float(settings.funding_rate_8h) * (float(bar_minutes) / 480.0)
+    except Exception:
+        return 0.0
+
+
+def _dof_param_count(fallback: int = _DOF_BASE_PARAMS) -> int:
+    """Nº de parâmetros que a evolução corrente está de fato buscando."""
+    try:
+        from backend.evolution.core.engine import _de_context
+
+        ctx = getattr(_de_context, "current", None) or {}
+        keys = ctx.get("evolvable_keys")
+        if keys:
+            return len(keys)
+    except Exception:
+        pass
+    return fallback
 
 
 @dataclass
@@ -510,6 +551,9 @@ def _numba_trade_loop(
     end_idx,
     # v2 2026-05-25: min hold gate (em bars; 0 = desabilitado)
     min_hold_bars=0,
+    # Fase 0 2026-09-28: funding por barra, fracao do notional.
+    # = funding_rate_8h * (minutos_por_barra / 480). Long paga, short recebe.
+    funding_per_bar=0.0,
 ):
     """
     Trade execution loop compilado com Numba.
@@ -554,6 +598,7 @@ def _numba_trade_loop(
     pos_qty = 0.0
     pos_notional = 0.0   # exposição total
     pos_margin = 0.0     # capital bloqueado = notional / lev  (Fase 0)
+    pos_funding = 0.0    # funding acumulado (custo>0 para long, receita<0 short)
     pos_eq_open = 0.0    # equity no instante da abertura (base do pnl_pct)
     pos_sl = 0.0
     pos_tp = 0.0
@@ -602,6 +647,7 @@ def _numba_trade_loop(
                 else:
                     exit_p *= (1.0 + fee_rate)
                     pnl = (pos_entry - exit_p) * pos_qty
+                pnl -= pos_funding
                 cap += pos_margin + pnl
                 if cap <= 0.0:
                     cap = 0.0
@@ -662,6 +708,7 @@ def _numba_trade_loop(
                 pos_qty = qty
                 pos_notional = notional
                 pos_margin = margin
+                pos_funding = 0.0
                 pos_sl = current_price * sl_mult_long
                 pos_tp = current_price * tp_mult_long
                 pos_p_win = p_win
@@ -673,6 +720,7 @@ def _numba_trade_loop(
         elif signal == -1 and pos_dir == 1 and (idx - pos_open_idx) >= min_hold_bars:
             exit_p = current_price * (1.0 - slippage) * (1.0 - fee_rate)
             pnl = (exit_p - pos_entry) * pos_qty
+            pnl -= pos_funding
             cap += pos_margin + pnl
             if cap <= 0.0:
                 cap = 0.0
@@ -707,6 +755,7 @@ def _numba_trade_loop(
                 pos_qty = qty
                 pos_notional = notional
                 pos_margin = margin
+                pos_funding = 0.0
                 pos_sl = current_price * sl_mult_short
                 pos_tp = current_price * tp_mult_short
                 pos_p_win = p_win
@@ -718,6 +767,7 @@ def _numba_trade_loop(
         elif signal == 1 and pos_dir == -1 and (idx - pos_open_idx) >= min_hold_bars:
             exit_p = current_price * (1.0 + slippage) * (1.0 + fee_rate)
             pnl = (pos_entry - exit_p) * pos_qty
+            pnl -= pos_funding
             cap += pos_margin + pnl
             if cap <= 0.0:
                 cap = 0.0
@@ -740,11 +790,15 @@ def _numba_trade_loop(
 
         # Per-bar mark-to-market equity
         if pos_dir != 0:
+            # Funding: cobrado pro-rata por barra sobre o NOTIONAL.
+            # Long paga (custo positivo), short recebe (custo negativo).
+            if funding_per_bar != 0.0:
+                pos_funding += funding_per_bar * pos_notional * pos_dir
             if pos_dir == 1:
                 unrealized = (current_price - pos_entry) * pos_qty
             else:
                 unrealized = (pos_entry - current_price) * pos_qty
-            bar_equity[bar_eq_idx] = cap + pos_margin + unrealized
+            bar_equity[bar_eq_idx] = cap + pos_margin + unrealized - pos_funding
             bar_eq_idx += 1
         else:
             bar_equity[bar_eq_idx] = cap
@@ -759,6 +813,7 @@ def _numba_trade_loop(
         else:
             exit_p = last_p * (1.0 + fee_rate)
             pnl = (pos_entry - exit_p) * pos_qty
+        pnl -= pos_funding
         cap += pos_margin + pnl
         if cap <= 0.0:
             cap = 0.0
@@ -1278,7 +1333,7 @@ def _evaluate_single_window(
 
         # P5: Degrees-of-freedom penalty — n_trades deve ser >> n_params efetivos
         # Sem isto, 41 params + 17 trades = overfitting garantido
-        n_effective_params = _DOF_BASE_PARAMS + n_active_features
+        n_effective_params = _dof_param_count() + n_active_features
         min_trades_dof = _DOF_TRADES_PER_PARAM * n_effective_params
         if n_trades_here < min_trades_dof:
             dof_penalty = _DOF_PENALTY_MAX * (1.0 - n_trades_here / max(1, min_trades_dof)) ** 2
@@ -1560,6 +1615,17 @@ def _evaluate_single_window_fast(
         # aplica notional = margem * eff_lev. Antes recebia um valor FIXO em
         # USDT e ignorava genome.position_size_pct.
         _pos_pct_frac = float(getattr(genome, 'position_size_pct', 10.0)) / 100.0
+        # Fase 0: min_hold_bars NUNCA era passado — o kernel usava o default 0,
+        # entao o gate de min_hold da v2 existia apenas no PaperExecutor. O paper
+        # v2 (secao 10.2) afirma que ele era aplicado "no Numba kernel do
+        # backtest via parametro min_hold_bars"; nao era.
+        _bar_min_k = float(_genome_tf) if str(_genome_tf).isdigit() else 15.0
+        try:
+            from backend.config.settings import settings as _mh_stngs
+            _min_hold_bars = int(max(0, round(float(_mh_stngs.min_hold_hours) * 60.0 / _bar_min_k)))
+        except Exception:
+            _min_hold_bars = 0
+        _funding_per_bar = funding_per_bar(_bar_min_k)
         result_tuple = _numba_trade_loop(
             signals_arr, p_wins_arr, prices, highs_arr, lows_arr,
             vpin_full, skewness_full, illiq_full,
@@ -1573,6 +1639,8 @@ def _evaluate_single_window_fast(
             capital,
             actual_start,
             loop_end,
+            _min_hold_bars,
+            _funding_per_bar,
         )
 
         trade_pnls, trade_pcts, trade_dirs, trade_p_wins_out, \
@@ -1663,7 +1731,7 @@ def _evaluate_single_window_fast(
         skewness_penalty = max(0.0, -skew_r) * 0.05
 
         # P5: Degrees-of-freedom penalty — n_trades deve ser >> n_params efetivos
-        n_effective_params = _DOF_BASE_PARAMS + n_active_features
+        n_effective_params = _dof_param_count() + n_active_features
         min_trades_dof = _DOF_TRADES_PER_PARAM * n_effective_params
         if n_trades < min_trades_dof:
             dof_penalty = _DOF_PENALTY_MAX * (1.0 - n_trades / max(1, min_trades_dof)) ** 2

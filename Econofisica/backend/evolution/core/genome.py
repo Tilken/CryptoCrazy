@@ -100,6 +100,98 @@ GENOME_KEYS = list(GENOME_BOUNDS.keys())
 
 
 # ──────────────────────────────────────────────────────────────────────────────
+# GENOMA REDUZIDO v3 — Fase 0, 2026-09-28
+# ──────────────────────────────────────────────────────────────────────────────
+# A leva v2 ajustou 44 parametros livres com 49 a 187 trades: 1,11 a 4,25
+# observacoes por parametro (mediana 2,09), contra as 10-30 da pratica padrao.
+# E o orcamento real de busca era ~3520 avaliacoes (scipy usa
+# popsize * n_params individuos: 5 * 44 = 220 por geracao x 16). Com 44 dims e
+# 3520 trials, E[max Sharpe | sem edge] ~ 4,04 desvios-padrao — maior que
+# qualquer Sharpe in-sample que a leva v2 produziu depois de corrigida a
+# anualizacao (0,44 a 3,03).
+#
+# O v3 evolui 8 parametros e CONGELA os outros 36 nos valores para os quais os
+# 15 genomas v2 convergiram, ou em valores teoricos. Isso leva obs/param de
+# ~2 para ~12 e derruba o envelope de ruido de selecao.
+#
+# Base empirica do congelamento (consenso de sinal entre os 15 genomas v2):
+#   w_kalman      15/15 positivo   media +1,158  -> EVOLUI (sinal central)
+#   w_stability   15/15 positivo   media +1,275  -> EVOLUI (gate de regime)
+#   w_ising_chi   15/15 positivo   media +1,220  -> congela em +1,22
+#   w_entropy      0/15 positivo   media -1,055  -> congela em -1,06
+#   w_vol          0/15 positivo   media -1,042  -> congela em -1,04
+#   w_vpin         0/15 positivo   media -0,888  -> congela em -0,89
+# Os 6 unanimes descrevem UMA tese: comprar quando o Kalman diz barato, com
+# regime estavel, entropia baixa, volatilidade baixa, fluxo nao-toxico e
+# suscetibilidade de Ising alta. O v3 mantem a tese e evolui so a intensidade
+# dos dois pesos centrais + a economia do trade.
+
+EVOLVABLE_KEYS_V3 = [
+    "w_kalman",             # intensidade do sinal de valor justo
+    "w_stability",          # intensidade do gate de regime
+    "p_min_threshold",      # seletividade de entrada
+    "stop_loss_pct",        # economia do trade
+    "take_profit_pct",
+    "position_size_pct",
+    "max_leverage",
+    "hurst_filter_threshold",  # dureza do filtro de contra-tendencia
+]
+
+# Valores fixos para os 36 restantes. Pesos das features unanimes nas medias
+# medidas; flags caras/nao-convergidas desligadas; resto em valor teorico.
+FROZEN_V3 = {
+    # pesos com consenso unanime na leva v2 (congelados na media medida)
+    "w_entropy": -1.06,
+    "w_vol": -1.04,
+    "w_vpin": -0.89,
+    "w_ising_chi": 1.22,
+    # pesos sem consenso -> zero (nao entram no scorer)
+    "w_hurst": 0.0,
+    "w_dfa": 0.0,
+    "w_tsallis": 0.0,
+    "w_lyapunov": 0.0,
+    "w_psd": 0.0,
+    "w_autocorr": 0.0,
+    "w_obi": 0.0,
+    "w_tfi": 0.0,
+    "w_oi": 0.0,
+    # flags: mantem so as baratas que fazem parte da tese
+    "use_ising": 1.0,
+    "use_dfa": 1.0,
+    "use_lyapunov": 0.0,   # O(n^2), peso sem consenso
+    "use_psd": 0.0,
+    "use_hull": 0.0,
+    "use_mtf": 0.0,
+    "multi_scale": 0.0,
+    # regime / Kalman em valores teoricos (nao evoluidos)
+    "hurst_window": 200.0,
+    "hurst_trend_threshold": 0.60,
+    "hurst_meanrev_threshold": 0.40,
+    "entropy_threshold": 0.90,
+    "kalman_q": 0.005,
+    "kalman_r": 0.30,
+    "kalman_k": 1.0,
+    "trend_fast_ma": 12.0,
+    "trend_slow_ma": 50.0,
+    "meanrev_z_threshold": 2.0,
+    "hull_period": 50.0,
+    "mtf_hurst_min": 0.65,
+    "mtf_kalman_confirm": 0.0,
+    "allow_counter_trend": 0.0,   # com o filtro de Hurst ligado, nao contraria
+    # operacional fixo
+    "leverage_confidence_floor": 0.90,
+    "timeframe_idx": 3.0,         # 4h
+}
+
+# Sanidade: os dois conjuntos precisam cobrir exatamente os 44 genes.
+_missing = set(GENOME_BOUNDS) - set(EVOLVABLE_KEYS_V3) - set(FROZEN_V3)
+_overlap = set(EVOLVABLE_KEYS_V3) & set(FROZEN_V3)
+assert not _missing, f"genes sem destino no v3: {sorted(_missing)}"
+assert not _overlap, f"genes evoluidos E congelados: {sorted(_overlap)}"
+assert all(k in GENOME_BOUNDS for k in EVOLVABLE_KEYS_V3), "chave evoluivel inexistente"
+
+
+# ──────────────────────────────────────────────────────────────────────────────
 # Simplification presets (combate overfitting via redução de graus-de-liberdade)
 # ──────────────────────────────────────────────────────────────────────────────
 # Usage: passar ao `run_evolution(lock_params=SIMPLIFICATION_PRESETS["minimal"])`.
@@ -250,8 +342,34 @@ class StrategyGenome:
         genome_id: str = None,
         generation: int = 0,
         parent_id: str = None,
+        keys: Optional[list] = None,
+        frozen: Optional[dict] = None,
     ) -> 'StrategyGenome':
-        """Cria StrategyGenome a partir de vetor de floats (output do DE)."""
+        """
+        Cria StrategyGenome a partir de vetor de floats (output do DE).
+
+        Com `keys` o vetor e interpretado como APENAS esses genes, e `frozen`
+        fornece os valores dos demais (genoma reduzido v3).
+        """
+        if keys is not None:
+            kwargs = {}
+            for i, key in enumerate(keys):
+                if i >= len(vec):
+                    break
+                lo, hi = GENOME_BOUNDS[key]
+                val = float(np.clip(float(vec[i]), lo, hi))
+                if key in INTEGER_PARAMS:
+                    val = float(np.clip(round(val), lo, hi))
+                kwargs[key] = val
+            for key, val in (frozen or {}).items():
+                if key in cls.__dataclass_fields__:
+                    kwargs[key] = float(val)
+            return cls(
+                **kwargs,
+                genome_id=genome_id or str(uuid.uuid4()),
+                generation=generation,
+                parent_id=parent_id,
+            )
         expected = len(GENOME_KEYS)
         if len(vec) < expected:
             logger.warning(
@@ -279,9 +397,17 @@ class StrategyGenome:
         )
 
     @classmethod
-    def bounds(cls) -> list:
-        """Retorna lista de (min, max) para scipy.optimize.differential_evolution."""
-        return [GENOME_BOUNDS[k] for k in GENOME_KEYS]
+    def bounds(cls, keys: Optional[list] = None) -> list:
+        """
+        Lista de (min, max) para scipy.optimize.differential_evolution.
+
+        `keys=None` -> os 44 genes (comportamento historico).
+        `keys=EVOLVABLE_KEYS_V3` -> so os 8 evoluiveis do v3, o que REDUZ de
+        fato o espaco de busca (e nao apenas os DoF vistos pelo scorer, que era
+        o que o mecanismo lock_params/SIMPLIFICATION_PRESETS fazia).
+        """
+        ks = keys if keys is not None else GENOME_KEYS
+        return [GENOME_BOUNDS[k] for k in ks]
 
     def to_dict(self) -> dict:
         """Serializa para JSON."""

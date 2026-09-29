@@ -335,7 +335,9 @@ def _de_objective(vec: np.ndarray, df, macro_df, capital, position_size, wf_wind
     if cached is not None:
         return -cached.fitness
 
-    genome = StrategyGenome.from_vector(vec)
+    genome = StrategyGenome.from_vector(
+        vec, keys=ctx.get("evolvable_keys"), frozen=ctx.get("frozen_params")
+    )
 
     # Simplification mode: override locked params after construction.
     # Scipy DE still explores all dimensions, but the trades/scorer use fixed values.
@@ -506,7 +508,10 @@ def _de_callback(xk: np.ndarray, convergence: float = None) -> bool:
 
     if result is None:
         # Fallback: re-avalia se nao estiver no cache (raro, mas seguro)
-        genome_fb = StrategyGenome.from_vector(xk, generation=gen)
+        genome_fb = StrategyGenome.from_vector(
+            xk, generation=gen,
+            keys=ctx.get("evolvable_keys"), frozen=ctx.get("frozen_params"),
+        )
         wf_windows = ctx.get("wf_windows")
         df_operacional = ctx.get("df")
         df_macro = ctx.get("macro_df") # Recupera do contexto MTF
@@ -533,7 +538,10 @@ def _de_callback(xk: np.ndarray, convergence: float = None) -> bool:
                 global_physics_cache=physics_cache_fb,
             )
 
-    genome = StrategyGenome.from_vector(xk, generation=gen)
+    genome = StrategyGenome.from_vector(
+        xk, generation=gen,
+        keys=ctx.get("evolvable_keys"), frozen=ctx.get("frozen_params"),
+    )
 
     if status:
         status.generation = gen + 1
@@ -707,6 +715,8 @@ async def run_evolution(
     db_save_fn: Optional[Callable] = None,
     wf_config: Optional[WalkForwardConfig] = None,
     lock_params: Optional[Dict[str, float]] = None,
+    evolvable_keys: Optional[list] = None,
+    frozen_params: Optional[Dict[str, float]] = None,
 ) -> None:
     """
     Roda evolucao Multi-Timeframe (MTF) em background.
@@ -840,17 +850,32 @@ async def run_evolution(
             """Roda o Differential Evolution em thread separada."""
             from scipy.optimize import differential_evolution
 
-            bounds = StrategyGenome.bounds()
+            bounds = StrategyGenome.bounds(evolvable_keys)
             n_params = len(bounds)
-            # scipy DE: actual_pop = popsize * n_params
-            # V3 fix: ensure minimum 100 individuals in population
+            # scipy DE cria `popsize * n_params` individuos por geracao.
+            #
+            # Fase 0 (2026-09-28): o piso de 100 individuos escondia o orcamento
+            # real. Na leva v2, population_size=40 com 44 genes dava
+            # popsize=max(5, round(40/44))=5 -> 5*44 = 220 individuos por
+            # geracao -> ~3520 avaliacoes em 15 geracoes, 5,9x o que se
+            # acreditava serem 600. Com 3520 trials em 44 dims,
+            # E[max Sharpe | sem edge] ~ 4,04 sigma — acima de qualquer Sharpe
+            # in-sample que a v2 produziu depois de corrigir a anualizacao.
+            #
+            # Agora `population_size` significa o numero de INDIVIDUOS, e o piso
+            # escala com o tamanho do genoma em vez de ser 100 fixo.
             import math
-            min_pop_absolute = 100
-            popsize = max(5, round(population_size / n_params))
+            min_pop_absolute = max(12, 2 * n_params)
+            popsize = max(1, round(population_size / n_params))
             actual_pop = popsize * n_params
             if actual_pop < min_pop_absolute:
                 popsize = max(popsize, math.ceil(min_pop_absolute / n_params))
-                logger.info(f"popsize adjusted to {popsize} ({popsize*n_params} individuals)")
+                actual_pop = popsize * n_params
+            logger.info(
+                f"[Evo] DE budget: {n_params} genes x popsize={popsize} = "
+                f"{actual_pop} individuos/geracao x {generations} geracoes "
+                f"= ~{actual_pop * (1 + generations)} avaliacoes"
+            )
 
             # Per-task caches (isolados para permitir evolucoes concorrentes)
             global _bounds_ranges, _archive_counter
@@ -944,6 +969,8 @@ async def run_evolution(
                 "wf_windows": wf_windows,
                 "wf_aggregation": wf_aggregation,
                 "cpcv_paths": cpcv_paths,
+                "evolvable_keys": evolvable_keys,
+                "frozen_params": frozen_params,
                 "db_save_fn": db_save_fn,
                 "loop": loop,
                 "bubble_context": bubble_context,

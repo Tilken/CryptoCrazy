@@ -45,6 +45,21 @@ class Settings(BaseSettings):
     # v2 2026-05-25 (fix #2): physics em 1h em vez de 15m → menos bars,
     # pre-compute mais rápido. Trade loop continua em sua TF própria (4h via timeframe_idx).
     physics_timeframe: str = "1h"
+    # Fase 0 2026-09-28: FUNDING de perpetuos, modelado no backtest.
+    #
+    # Perp cobra funding a cada 8h. Historicamente o premio e POSITIVO (longs
+    # pagam shorts) na faixa de 0,01% a 0,07% por 8h. Em 0,01%/8h isso e ~11%
+    # ao ano; em 0,07%/8h, ~77% ao ano — ordens de magnitude acima do fee drag
+    # medido na v2 (0,5-7,6%/ano no turnover reduzido). E estava TOTALMENTE
+    # fora do backtest: posicoes long de dias pagavam zero.
+    #
+    # Modelo: taxa constante, cobrada pro-rata das horas em posicao, sobre o
+    # NOTIONAL. Long paga, short recebe. Uma constante e um modelo, nao a
+    # realidade — o refinamento e baixar o funding_history da exchange e usar
+    # a serie real. Default no piso conservador da faixa observada.
+    funding_rate_8h: float = 0.0001          # 0,01% por 8h (~11%/ano em long)
+    funding_enabled: bool = True
+
     # v2: turnover penalty no fitness (penaliza N trades acima do alvo)
     target_trades_per_year: int = 360       # ~30/mês = baixa frequência
     turnover_penalty_alpha: float = 0.002   # tune
