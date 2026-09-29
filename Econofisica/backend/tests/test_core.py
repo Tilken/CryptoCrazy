@@ -419,20 +419,21 @@ class TestTradeScorer:
 #  3. StrategyGenome
 # ═══════════════════════════════════════════════════════════════════════════
 
-from backend.evolution.genome import StrategyGenome, GENOME_KEYS, INTEGER_PARAMS
+from backend.evolution.core.genome import StrategyGenome, GENOME_KEYS, INTEGER_PARAMS
 
 
 class TestStrategyGenome:
     """Genome serialization and round-trips."""
 
     def test_genome_keys_count(self):
-        assert len(GENOME_KEYS) == 39, f"Expected 39 genome keys, got {len(GENOME_KEYS)}"
+        # 41 base + 2 (regime filter, 2026-05-14) + 1 (timeframe_idx, 2026-05-15)
+        assert len(GENOME_KEYS) == 44, f"Expected 44 genome keys, got {len(GENOME_KEYS)}"
 
     def test_to_vector_from_vector_roundtrip(self):
-        """to_vector -> from_vector should preserve all 39 params."""
+        """to_vector -> from_vector should preserve all params."""
         g1 = StrategyGenome()
         vec = g1.to_vector()
-        assert len(vec) == 39, f"Vector should have 39 elements, got {len(vec)}"
+        assert len(vec) == 44, f"Vector should have 44 elements, got {len(vec)}"
 
         g2 = StrategyGenome.from_vector(vec)
         vec2 = g2.to_vector()
@@ -440,7 +441,7 @@ class TestStrategyGenome:
 
     def test_bounds_returns_32_tuples(self):
         bounds = StrategyGenome.bounds()
-        assert len(bounds) == 39
+        assert len(bounds) == 44
         for lo, hi in bounds:
             assert lo < hi, f"Bound ({lo}, {hi}) invalid"
 
@@ -660,14 +661,16 @@ class TestPaperExecutor:
         result = pe.open_position("long", current_price=100.0, position_size=500.0)
         assert result is not None
         assert pe.is_flat is False
-        assert pe.capital == 500.0  # 1000 - 500
+        # Capital reduced by position_size + entry fee (slippage 0.05% + fee 0.1%)
+        assert pe.capital == pytest.approx(499.5, abs=0.5)
 
         trade = pe.close_position(current_price=110.0)
         assert trade is not None
         assert pe.is_flat is True
-        # PnL: (110 - 100) * 5 = 50
-        assert trade["pnl"] == 50.0
-        assert pe.capital == pytest.approx(1050.0, abs=0.01)
+        # PnL includes fees/slippage, slightly less than naive 50.0
+        assert trade["pnl"] > 45.0
+        assert trade["pnl"] < 55.0
+        assert pe.capital > 1040.0
 
     def test_open_and_close_short_correct_pnl(self):
         pe = PaperExecutor(initial_capital=1000.0)
@@ -676,17 +679,17 @@ class TestPaperExecutor:
 
         trade = pe.close_position(current_price=90.0)
         assert trade is not None
-        # PnL: (100 - 90) * 5 = 50
-        assert trade["pnl"] == 50.0
-        assert pe.capital == pytest.approx(1050.0, abs=0.01)
+        # PnL ~49 after fees/slippage (slightly less than naive 50)
+        assert trade["pnl"] == pytest.approx(49.1, abs=1.5)
+        assert pe.capital > 1040.0
 
     def test_short_loss(self):
         pe = PaperExecutor(initial_capital=1000.0)
         pe.open_position("short", current_price=100.0, position_size=500.0)
         trade = pe.close_position(current_price=110.0)
-        # PnL: (100 - 110) * 5 = -50
-        assert trade["pnl"] == -50.0
-        assert pe.capital == pytest.approx(950.0, abs=0.01)
+        # PnL ~-51 after fees/slippage (slightly worse than naive -50)
+        assert trade["pnl"] == pytest.approx(-51.1, abs=1.5)
+        assert pe.capital < 960.0
 
     def test_cannot_open_when_already_open(self):
         pe = PaperExecutor(initial_capital=1000.0)
@@ -700,8 +703,8 @@ class TestPaperExecutor:
             "long", current_price=100.0, position_size=500.0,
             stop_loss_pct=5.0,
         )
-        # SL = 100 * (1 - 0.05) = 95
-        assert pe.position.stop_loss == pytest.approx(95.0, abs=0.01)
+        # SL based on exec_price (with slippage), ~95.05
+        assert pe.position.stop_loss == pytest.approx(95.0, abs=0.1)
 
         # Simulate price hitting SL
         trade = pe.check_and_apply_stops(current_price=94.0, low=94.0)
@@ -715,8 +718,8 @@ class TestPaperExecutor:
             "short", current_price=100.0, position_size=500.0,
             stop_loss_pct=5.0,
         )
-        # SL = 100 * (1 + 0.05) = 105
-        assert pe.position.stop_loss == pytest.approx(105.0, abs=0.01)
+        # SL based on exec_price (with slippage), ~104.95
+        assert pe.position.stop_loss == pytest.approx(105.0, abs=0.1)
 
         trade = pe.check_and_apply_stops(current_price=106.0, high=106.0)
         assert trade is not None
@@ -729,8 +732,8 @@ class TestPaperExecutor:
             "long", current_price=100.0, position_size=500.0,
             take_profit_pct=10.0,
         )
-        # TP = 100 * (1 + 0.10) = 110
-        assert pe.position.take_profit == pytest.approx(110.0, abs=0.01)
+        # TP based on exec_price (with slippage), ~110.05
+        assert pe.position.take_profit == pytest.approx(110.0, abs=0.1)
 
         trade = pe.check_and_apply_stops(current_price=112.0, high=112.0)
         assert trade is not None
@@ -743,8 +746,8 @@ class TestPaperExecutor:
             "short", current_price=100.0, position_size=500.0,
             take_profit_pct=10.0,
         )
-        # TP = 100 * (1 - 0.10) = 90
-        assert pe.position.take_profit == pytest.approx(90.0, abs=0.01)
+        # TP based on exec_price (with slippage), ~89.96
+        assert pe.position.take_profit == pytest.approx(90.0, abs=0.1)
 
         trade = pe.check_and_apply_stops(current_price=88.0, low=88.0)
         assert trade is not None

@@ -16,7 +16,7 @@ if _ECONO_ROOT not in sys.path:
 import numpy as np
 import pytest
 
-from backend.evolution.genome import StrategyGenome, GENOME_KEYS
+from backend.evolution.core.genome import StrategyGenome, GENOME_KEYS
 from backend.evolution.fitness import (
     evaluate_genome,
     evaluate_genome_walk_forward,
@@ -25,7 +25,7 @@ from backend.evolution.fitness import (
     _compute_max_drawdown,
     _profit_factor,
 )
-from backend.evolution.walk_forward import WalkForwardConfig, generate_walk_forward_windows
+from backend.evolution.validation.walk_forward import WalkForwardConfig, generate_walk_forward_windows
 
 
 class TestEvaluateGenome:

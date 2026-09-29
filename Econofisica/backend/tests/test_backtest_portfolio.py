@@ -4,39 +4,7 @@ Testes de backtest com portfolio, ensemble e edge cases.
 import pytest
 import numpy as np
 
-from backend.api.routes.backtest import _sanitize, _run_mc
-
-
-class TestSanitize:
-    """Testes do helper _sanitize."""
-
-    def test_sanitize_int_fields(self):
-        """Converte campos de float para int."""
-        p = {"hurst_window": 100.7, "trend_fast_ma": "20.3", "warmup": 150.0}
-        result = _sanitize(p)
-        assert result["hurst_window"] == 101
-        assert result["trend_fast_ma"] == 20
-        assert result["warmup"] == 150
-
-    def test_sanitize_preserves_other_fields(self):
-        """Campos nao-listados permanecem intactos."""
-        p = {"custom_param": 3.14, "hurst_window": 100}
-        result = _sanitize(p)
-        assert result["custom_param"] == 3.14
-        assert result["hurst_window"] == 100
-
-    def test_sanitize_handles_none(self):
-        """Campos None nao causam erro."""
-        p = {"hurst_window": None, "trend_fast_ma": 20}
-        result = _sanitize(p)
-        assert result["hurst_window"] is None
-        assert result["trend_fast_ma"] == 20
-
-    def test_sanitize_handles_invalid_values(self):
-        """Valores nao-convertiveis ficam como estao."""
-        p = {"hurst_window": "invalid"}
-        result = _sanitize(p)
-        assert result["hurst_window"] == "invalid"
+from backend.api.routes.backtest import _run_mc
 
 
 class TestMonteCarlo:
