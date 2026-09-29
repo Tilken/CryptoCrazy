@@ -1,0 +1,29 @@
+{
+  "smoke": true,
+  "genome": "BTC_top1",
+  "n_perms": 10,
+  "elapsed_seconds": 120.83725380897522,
+  "seconds_per_perm": 12.083725380897523,
+  "result": {
+    "observed_sortino": -4.83,
+    "null_distribution": [
+      -7.0129,
+      -5.9865,
+      -4.4855,
+      -8.0174,
+      -5.4177,
+      -6.7348,
+      -6.6759,
+      -5.5494,
+      -6.2521,
+      -6.3069
+    ],
+    "null_mean": -6.2439,
+    "null_std": 0.9215,
+    "p_value": 0.1,
+    "passes": false,
+    "percentile": 90.0,
+    "n_permutations": 10,
+    "significance": 0.05
+  }
+}

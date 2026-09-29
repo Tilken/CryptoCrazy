@@ -1,0 +1,575 @@
+{
+  "timestamp": "2026-05-25T12:20:03.597246+00:00",
+  "config": {
+    "total_days": 60,
+    "window_days": 7,
+    "timeframe": "5m",
+    "capital": 10000.0,
+    "gate_max_loss_pct": -2.0,
+    "gate_min_survival_rate": 0.7
+  },
+  "bots": [
+    {
+      "name": "BTC_a0eb350f_top1",
+      "symbol": "BTCUSDT",
+      "genome_id": "03377c0b-5ca4-4a55-95b1-4e40e85cb156",
+      "rank": 1,
+      "orig_sortino": 24.6089,
+      "orig_sharpe": 8.7688,
+      "wf_windows": [
+        {
+          "window_idx": 0,
+          "start": "2025-12-25T01:35:00+00:00",
+          "end": "2026-01-01T01:30:00+00:00",
+          "trades": 83,
+          "pnl_pct": -0.8746,
+          "sharpe": -191.0516,
+          "max_dd_pct": 0.9231,
+          "win_rate": 9.64,
+          "final_cap": 9912.54
+        },
+        {
+          "window_idx": 1,
+          "start": "2026-01-01T01:35:00+00:00",
+          "end": "2026-01-08T01:30:00+00:00",
+          "trades": 90,
+          "pnl_pct": -1.2664,
+          "sharpe": -218.9147,
+          "max_dd_pct": 1.2664,
+          "win_rate": 10.0,
+          "final_cap": 9873.36
+        },
+        {
+          "window_idx": 2,
+          "start": "2026-01-08T01:35:00+00:00",
+          "end": "2026-01-15T01:30:00+00:00",
+          "trades": 69,
+          "pnl_pct": -0.7941,
+          "sharpe": -174.393,
+          "max_dd_pct": 0.8184,
+          "win_rate": 14.49,
+          "final_cap": 9920.59
+        },
+        {
+          "window_idx": 3,
+          "start": "2026-01-15T01:35:00+00:00",
+          "end": "2026-01-22T01:30:00+00:00",
+          "trades": 82,
+          "pnl_pct": -0.8293,
+          "sharpe": -152.9551,
+          "max_dd_pct": 0.9495,
+          "win_rate": 9.76,
+          "final_cap": 9917.07
+        },
+        {
+          "window_idx": 4,
+          "start": "2026-01-22T01:35:00+00:00",
+          "end": "2026-01-29T01:30:00+00:00",
+          "trades": 75,
+          "pnl_pct": -0.9821,
+          "sharpe": -236.1936,
+          "max_dd_pct": 0.9923,
+          "win_rate": 10.67,
+          "final_cap": 9901.79
+        },
+        {
+          "window_idx": 5,
+          "start": "2026-01-29T01:35:00+00:00",
+          "end": "2026-02-05T01:30:00+00:00",
+          "trades": 81,
+          "pnl_pct": -1.8088,
+          "sharpe": -168.7121,
+          "max_dd_pct": 1.8088,
+          "win_rate": 16.05,
+          "final_cap": 9819.12
+        },
+        {
+          "window_idx": 6,
+          "start": "2026-02-05T01:35:00+00:00",
+          "end": "2026-02-12T01:30:00+00:00",
+          "trades": 77,
+          "pnl_pct": -1.5255,
+          "sharpe": -103.9018,
+          "max_dd_pct": 1.6815,
+          "win_rate": 23.38,
+          "final_cap": 9847.45
+        },
+        {
+          "window_idx": 7,
+          "start": "2026-02-12T01:35:00+00:00",
+          "end": "2026-02-19T01:30:00+00:00",
+          "trades": 78,
+          "pnl_pct": -1.4493,
+          "sharpe": -241.7851,
+          "max_dd_pct": 1.459,
+          "win_rate": 15.38,
+          "final_cap": 9855.07
+        }
+      ],
+      "aggregate": {
+        "n_windows": 8,
+        "pnl_pct_mean": -1.1913,
+        "pnl_pct_median": -1.1242,
+        "pnl_pct_min": -1.8088,
+        "pnl_pct_max": -0.7941,
+        "sharpe_mean": -185.9884,
+        "max_dd_pct_max": 1.8088,
+        "n_windows_survived": 8,
+        "survival_rate": 1.0,
+        "pass_gate": true
+      }
+    },
+    {
+      "name": "BTC_a0eb350f_top2",
+      "symbol": "BTCUSDT",
+      "genome_id": "0436fafe-6fbf-4655-8866-59ba6e963c6a",
+      "rank": 2,
+      "orig_sortino": 20.8268,
+      "orig_sharpe": 6.383,
+      "wf_windows": [
+        {
+          "window_idx": 0,
+          "start": "2025-12-25T01:35:00+00:00",
+          "end": "2026-01-01T01:30:00+00:00",
+          "trades": 61,
+          "pnl_pct": -0.5727,
+          "sharpe": -151.6964,
+          "max_dd_pct": 0.6121,
+          "win_rate": 11.48,
+          "final_cap": 9942.73
+        },
+        {
+          "window_idx": 1,
+          "start": "2026-01-01T01:35:00+00:00",
+          "end": "2026-01-08T01:30:00+00:00",
+          "trades": 64,
+          "pnl_pct": -0.8769,
+          "sharpe": -249.5137,
+          "max_dd_pct": 0.8769,
+          "win_rate": 9.38,
+          "final_cap": 9912.31
+        },
+        {
+          "window_idx": 2,
+          "start": "2026-01-08T01:35:00+00:00",
+          "end": "2026-01-15T01:30:00+00:00",
+          "trades": 62,
+          "pnl_pct": -0.8151,
+          "sharpe": -232.0534,
+          "max_dd_pct": 0.8177,
+          "win_rate": 14.52,
+          "final_cap": 9918.49
+        },
+        {
+          "window_idx": 3,
+          "start": "2026-01-15T01:35:00+00:00",
+          "end": "2026-01-22T01:30:00+00:00",
+          "trades": 60,
+          "pnl_pct": -0.7416,
+          "sharpe": -268.983,
+          "max_dd_pct": 0.7416,
+          "win_rate": 10.0,
+          "final_cap": 9925.84
+        },
+        {
+          "window_idx": 4,
+          "start": "2026-01-22T01:35:00+00:00",
+          "end": "2026-01-29T01:30:00+00:00",
+          "trades": 54,
+          "pnl_pct": -0.6946,
+          "sharpe": -215.1953,
+          "max_dd_pct": 0.6946,
+          "win_rate": 16.67,
+          "final_cap": 9930.54
+        },
+        {
+          "window_idx": 5,
+          "start": "2026-01-29T01:35:00+00:00",
+          "end": "2026-02-05T01:30:00+00:00",
+          "trades": 69,
+          "pnl_pct": -1.096,
+          "sharpe": -149.7083,
+          "max_dd_pct": 1.096,
+          "win_rate": 17.39,
+          "final_cap": 9890.4
+        },
+        {
+          "window_idx": 6,
+          "start": "2026-02-05T01:35:00+00:00",
+          "end": "2026-02-12T01:30:00+00:00",
+          "trades": 67,
+          "pnl_pct": -1.3766,
+          "sharpe": -139.6149,
+          "max_dd_pct": 1.3766,
+          "win_rate": 17.91,
+          "final_cap": 9862.34
+        },
+        {
+          "window_idx": 7,
+          "start": "2026-02-12T01:35:00+00:00",
+          "end": "2026-02-19T01:30:00+00:00",
+          "trades": 54,
+          "pnl_pct": -0.7293,
+          "sharpe": -158.7792,
+          "max_dd_pct": 0.8339,
+          "win_rate": 24.07,
+          "final_cap": 9927.07
+        }
+      ],
+      "aggregate": {
+        "n_windows": 8,
+        "pnl_pct_mean": -0.8629,
+        "pnl_pct_median": -0.7784,
+        "pnl_pct_min": -1.3766,
+        "pnl_pct_max": -0.5727,
+        "sharpe_mean": -195.693,
+        "max_dd_pct_max": 1.3766,
+        "n_windows_survived": 8,
+        "survival_rate": 1.0,
+        "pass_gate": true
+      }
+    },
+    {
+      "name": "BTC_a0eb350f_top3",
+      "symbol": "BTCUSDT",
+      "genome_id": "eed744b2-bea5-4b66-a140-925a1d196dcf",
+      "rank": 3,
+      "orig_sortino": 13.7868,
+      "orig_sharpe": 7.2582,
+      "wf_windows": [
+        {
+          "window_idx": 0,
+          "start": "2025-12-25T01:35:00+00:00",
+          "end": "2026-01-01T01:30:00+00:00",
+          "trades": 80,
+          "pnl_pct": -0.6509,
+          "sharpe": -177.1339,
+          "max_dd_pct": 0.6509,
+          "win_rate": 7.5,
+          "final_cap": 9934.91
+        },
+        {
+          "window_idx": 1,
+          "start": "2026-01-01T01:35:00+00:00",
+          "end": "2026-01-08T01:30:00+00:00",
+          "trades": 94,
+          "pnl_pct": -0.7553,
+          "sharpe": -293.5492,
+          "max_dd_pct": 0.7553,
+          "win_rate": 5.32,
+          "final_cap": 9924.47
+        },
+        {
+          "window_idx": 2,
+          "start": "2026-01-08T01:35:00+00:00",
+          "end": "2026-01-15T01:30:00+00:00",
+          "trades": 85,
+          "pnl_pct": -0.6882,
+          "sharpe": -269.7463,
+          "max_dd_pct": 0.6882,
+          "win_rate": 10.59,
+          "final_cap": 9931.18
+        },
+        {
+          "window_idx": 3,
+          "start": "2026-01-15T01:35:00+00:00",
+          "end": "2026-01-22T01:30:00+00:00",
+          "trades": 71,
+          "pnl_pct": -0.466,
+          "sharpe": -126.1528,
+          "max_dd_pct": 0.5364,
+          "win_rate": 8.45,
+          "final_cap": 9953.4
+        },
+        {
+          "window_idx": 4,
+          "start": "2026-01-22T01:35:00+00:00",
+          "end": "2026-01-29T01:30:00+00:00",
+          "trades": 76,
+          "pnl_pct": -0.7276,
+          "sharpe": -217.6136,
+          "max_dd_pct": 0.729,
+          "win_rate": 10.53,
+          "final_cap": 9927.24
+        },
+        {
+          "window_idx": 5,
+          "start": "2026-01-29T01:35:00+00:00",
+          "end": "2026-02-05T01:30:00+00:00",
+          "trades": 102,
+          "pnl_pct": -0.9331,
+          "sharpe": -116.8517,
+          "max_dd_pct": 0.9412,
+          "win_rate": 14.71,
+          "final_cap": 9906.69
+        },
+        {
+          "window_idx": 6,
+          "start": "2026-02-05T01:35:00+00:00",
+          "end": "2026-02-12T01:30:00+00:00",
+          "trades": 111,
+          "pnl_pct": -0.843,
+          "sharpe": -73.4824,
+          "max_dd_pct": 0.9771,
+          "win_rate": 19.82,
+          "final_cap": 9915.7
+        },
+        {
+          "window_idx": 7,
+          "start": "2026-02-12T01:35:00+00:00",
+          "end": "2026-02-19T01:30:00+00:00",
+          "trades": 94,
+          "pnl_pct": -0.7409,
+          "sharpe": -210.3745,
+          "max_dd_pct": 0.7514,
+          "win_rate": 14.89,
+          "final_cap": 9925.91
+        }
+      ],
+      "aggregate": {
+        "n_windows": 8,
+        "pnl_pct_mean": -0.7256,
+        "pnl_pct_median": -0.7343,
+        "pnl_pct_min": -0.9331,
+        "pnl_pct_max": -0.466,
+        "sharpe_mean": -185.613,
+        "max_dd_pct_max": 0.9771,
+        "n_windows_survived": 8,
+        "survival_rate": 1.0,
+        "pass_gate": true
+      }
+    },
+    {
+      "name": "ETH_06378c01_top1",
+      "symbol": "ETHUSDT",
+      "genome_id": "fcc245db-34bc-48b6-8b9c-a4f4b85b5bab",
+      "rank": 1,
+      "orig_sortino": 17.7401,
+      "orig_sharpe": 7.9919,
+      "wf_windows": [
+        {
+          "window_idx": 0,
+          "start": "2025-12-25T01:35:00+00:00",
+          "end": "2026-01-01T01:30:00+00:00",
+          "trades": 103,
+          "pnl_pct": -0.4961,
+          "sharpe": -176.1153,
+          "max_dd_pct": 0.5294,
+          "win_rate": 11.65,
+          "final_cap": 9950.39
+        },
+        {
+          "window_idx": 1,
+          "start": "2026-01-01T01:35:00+00:00",
+          "end": "2026-01-08T01:30:00+00:00",
+          "trades": 91,
+          "pnl_pct": -0.335,
+          "sharpe": -95.2805,
+          "max_dd_pct": 0.335,
+          "win_rate": 17.58,
+          "final_cap": 9966.5
+        },
+        {
+          "window_idx": 2,
+          "start": "2026-01-08T01:35:00+00:00",
+          "end": "2026-01-15T01:30:00+00:00",
+          "trades": 90,
+          "pnl_pct": -0.4026,
+          "sharpe": -139.6628,
+          "max_dd_pct": 0.4423,
+          "win_rate": 15.56,
+          "final_cap": 9959.74
+        },
+        {
+          "window_idx": 3,
+          "start": "2026-01-15T01:35:00+00:00",
+          "end": "2026-01-22T01:30:00+00:00",
+          "trades": 85,
+          "pnl_pct": -0.0842,
+          "sharpe": -16.8792,
+          "max_dd_pct": 0.2736,
+          "win_rate": 23.53,
+          "final_cap": 9991.58
+        },
+        {
+          "window_idx": 4,
+          "start": "2026-01-22T01:35:00+00:00",
+          "end": "2026-01-29T01:30:00+00:00",
+          "trades": 98,
+          "pnl_pct": -0.3855,
+          "sharpe": -119.5024,
+          "max_dd_pct": 0.3871,
+          "win_rate": 13.27,
+          "final_cap": 9961.45
+        },
+        {
+          "window_idx": 5,
+          "start": "2026-01-29T01:35:00+00:00",
+          "end": "2026-02-05T01:30:00+00:00",
+          "trades": 97,
+          "pnl_pct": -0.6038,
+          "sharpe": -63.4106,
+          "max_dd_pct": 0.6684,
+          "win_rate": 32.99,
+          "final_cap": 9939.62
+        },
+        {
+          "window_idx": 6,
+          "start": "2026-02-05T01:35:00+00:00",
+          "end": "2026-02-12T01:30:00+00:00",
+          "trades": 98,
+          "pnl_pct": -0.6,
+          "sharpe": -105.2411,
+          "max_dd_pct": 0.6067,
+          "win_rate": 27.55,
+          "final_cap": 9940.0
+        },
+        {
+          "window_idx": 7,
+          "start": "2026-02-12T01:35:00+00:00",
+          "end": "2026-02-19T01:30:00+00:00",
+          "trades": 93,
+          "pnl_pct": -0.571,
+          "sharpe": -136.5207,
+          "max_dd_pct": 0.6093,
+          "win_rate": 17.2,
+          "final_cap": 9942.9
+        }
+      ],
+      "aggregate": {
+        "n_windows": 8,
+        "pnl_pct_mean": -0.4348,
+        "pnl_pct_median": -0.4494,
+        "pnl_pct_min": -0.6038,
+        "pnl_pct_max": -0.0842,
+        "sharpe_mean": -106.5766,
+        "max_dd_pct_max": 0.6684,
+        "n_windows_survived": 8,
+        "survival_rate": 1.0,
+        "pass_gate": true
+      }
+    },
+    {
+      "name": "ETH_06378c01_top2",
+      "symbol": "ETHUSDT",
+      "genome_id": "78253679-8c2d-4a2e-93f0-2eab1bde4428",
+      "rank": 2,
+      "orig_sortino": 22.9761,
+      "orig_sharpe": 8.8472,
+      "wf_windows": [
+        {
+          "window_idx": 0,
+          "start": "2025-12-25T01:35:00+00:00",
+          "end": "2026-01-01T01:30:00+00:00",
+          "trades": 90,
+          "pnl_pct": -0.4952,
+          "sharpe": -251.8472,
+          "max_dd_pct": 0.4952,
+          "win_rate": 7.78,
+          "final_cap": 9950.48
+        },
+        {
+          "window_idx": 1,
+          "start": "2026-01-01T01:35:00+00:00",
+          "end": "2026-01-08T01:30:00+00:00",
+          "trades": 76,
+          "pnl_pct": -0.2636,
+          "sharpe": -133.199,
+          "max_dd_pct": 0.2636,
+          "win_rate": 21.05,
+          "final_cap": 9973.64
+        },
+        {
+          "window_idx": 2,
+          "start": "2026-01-08T01:35:00+00:00",
+          "end": "2026-01-15T01:30:00+00:00",
+          "trades": 86,
+          "pnl_pct": -0.568,
+          "sharpe": -229.8624,
+          "max_dd_pct": 0.5786,
+          "win_rate": 12.79,
+          "final_cap": 9943.2
+        },
+        {
+          "window_idx": 3,
+          "start": "2026-01-15T01:35:00+00:00",
+          "end": "2026-01-22T01:30:00+00:00",
+          "trades": 75,
+          "pnl_pct": -0.1389,
+          "sharpe": -33.8466,
+          "max_dd_pct": 0.2835,
+          "win_rate": 24.0,
+          "final_cap": 9986.11
+        },
+        {
+          "window_idx": 4,
+          "start": "2026-01-22T01:35:00+00:00",
+          "end": "2026-01-29T01:30:00+00:00",
+          "trades": 74,
+          "pnl_pct": -0.2976,
+          "sharpe": -109.8491,
+          "max_dd_pct": 0.3047,
+          "win_rate": 14.86,
+          "final_cap": 9970.24
+        },
+        {
+          "window_idx": 5,
+          "start": "2026-01-29T01:35:00+00:00",
+          "end": "2026-02-05T01:30:00+00:00",
+          "trades": 81,
+          "pnl_pct": -0.5029,
+          "sharpe": -87.5491,
+          "max_dd_pct": 0.5528,
+          "win_rate": 30.86,
+          "final_cap": 9949.71
+        },
+        {
+          "window_idx": 6,
+          "start": "2026-02-05T01:35:00+00:00",
+          "end": "2026-02-12T01:30:00+00:00",
+          "trades": 84,
+          "pnl_pct": -0.5447,
+          "sharpe": -126.3613,
+          "max_dd_pct": 0.5674,
+          "win_rate": 22.62,
+          "final_cap": 9945.53
+        },
+        {
+          "window_idx": 7,
+          "start": "2026-02-12T01:35:00+00:00",
+          "end": "2026-02-19T01:30:00+00:00",
+          "trades": 83,
+          "pnl_pct": -0.5775,
+          "sharpe": -164.6152,
+          "max_dd_pct": 0.6078,
+          "win_rate": 18.07,
+          "final_cap": 9942.25
+        }
+      ],
+      "aggregate": {
+        "n_windows": 8,
+        "pnl_pct_mean": -0.4235,
+        "pnl_pct_median": -0.499,
+        "pnl_pct_min": -0.5775,
+        "pnl_pct_max": -0.1389,
+        "sharpe_mean": -142.1412,
+        "max_dd_pct_max": 0.6078,
+        "n_windows_survived": 8,
+        "survival_rate": 1.0,
+        "pass_gate": true
+      }
+    }
+  ],
+  "summary": {
+    "n_bots": 5,
+    "n_pass_gate": 5,
+    "passing": [
+      "BTC_a0eb350f_top1",
+      "BTC_a0eb350f_top2",
+      "BTC_a0eb350f_top3",
+      "ETH_06378c01_top1",
+      "ETH_06378c01_top2"
+    ],
+    "failing": []
+  }
+}

@@ -1,0 +1,658 @@
+{
+  "per_bot": {
+    "03377c0b-5ca4-4a55-95b1-4e40e85cb156": {
+      "symbol": "BTCUSDT",
+      "n_trades": 361,
+      "original_total_pnl": -649.3543,
+      "original_pnl_pct": -6.4935,
+      "avg_notional_assumption": 500.0,
+      "scenarios": {
+        "100% taker": {
+          "bybit_default": {
+            "gross_pnl": -288.3543,
+            "fee_old_total": 361.0,
+            "fee_new_total": 198.55,
+            "fee_diff": 162.45,
+            "new_total_pnl": -486.9043,
+            "new_pnl_pct": -4.869
+          },
+          "hl_tier0": {
+            "gross_pnl": -288.3543,
+            "fee_old_total": 361.0,
+            "fee_new_total": 162.45,
+            "fee_diff": 198.55,
+            "new_total_pnl": -450.8043,
+            "new_pnl_pct": -4.508
+          },
+          "hl_tier0_hype40": {
+            "gross_pnl": -288.3543,
+            "fee_old_total": 361.0,
+            "fee_new_total": 97.47,
+            "fee_diff": 263.53,
+            "new_total_pnl": -385.8243,
+            "new_pnl_pct": -3.8582
+          },
+          "hl_tier0_ref4": {
+            "gross_pnl": -288.3543,
+            "fee_old_total": 361.0,
+            "fee_new_total": 155.952,
+            "fee_diff": 205.048,
+            "new_total_pnl": -444.3063,
+            "new_pnl_pct": -4.4431
+          }
+        },
+        "70/30 (taker/maker)": {
+          "bybit_default": {
+            "gross_pnl": -288.3543,
+            "fee_old_total": 361.0,
+            "fee_new_total": 160.645,
+            "fee_diff": 200.355,
+            "new_total_pnl": -448.9993,
+            "new_pnl_pct": -4.49
+          },
+          "hl_tier0": {
+            "gross_pnl": -288.3543,
+            "fee_old_total": 361.0,
+            "fee_new_total": 129.96,
+            "fee_diff": 231.04,
+            "new_total_pnl": -418.3143,
+            "new_pnl_pct": -4.1831
+          },
+          "hl_tier0_hype40": {
+            "gross_pnl": -288.3543,
+            "fee_old_total": 361.0,
+            "fee_new_total": 77.976,
+            "fee_diff": 283.024,
+            "new_total_pnl": -366.3303,
+            "new_pnl_pct": -3.6633
+          },
+          "hl_tier0_ref4": {
+            "gross_pnl": -288.3543,
+            "fee_old_total": 361.0,
+            "fee_new_total": 124.7616,
+            "fee_diff": 236.2384,
+            "new_total_pnl": -413.1159,
+            "new_pnl_pct": -4.1312
+          }
+        },
+        "50/50 (taker/maker)": {
+          "bybit_default": {
+            "gross_pnl": -288.3543,
+            "fee_old_total": 361.0,
+            "fee_new_total": 135.375,
+            "fee_diff": 225.625,
+            "new_total_pnl": -423.7293,
+            "new_pnl_pct": -4.2373
+          },
+          "hl_tier0": {
+            "gross_pnl": -288.3543,
+            "fee_old_total": 361.0,
+            "fee_new_total": 108.3,
+            "fee_diff": 252.7,
+            "new_total_pnl": -396.6543,
+            "new_pnl_pct": -3.9665
+          },
+          "hl_tier0_hype40": {
+            "gross_pnl": -288.3543,
+            "fee_old_total": 361.0,
+            "fee_new_total": 64.98,
+            "fee_diff": 296.02,
+            "new_total_pnl": -353.3343,
+            "new_pnl_pct": -3.5333
+          },
+          "hl_tier0_ref4": {
+            "gross_pnl": -288.3543,
+            "fee_old_total": 361.0,
+            "fee_new_total": 103.968,
+            "fee_diff": 257.032,
+            "new_total_pnl": -392.3223,
+            "new_pnl_pct": -3.9232
+          }
+        }
+      }
+    },
+    "0436fafe-6fbf-4655-8866-59ba6e963c6a": {
+      "symbol": "BTCUSDT",
+      "n_trades": 275,
+      "original_total_pnl": -410.9336,
+      "original_pnl_pct": -4.1093,
+      "avg_notional_assumption": 500.0,
+      "scenarios": {
+        "100% taker": {
+          "bybit_default": {
+            "gross_pnl": -135.9336,
+            "fee_old_total": 275.0,
+            "fee_new_total": 151.25,
+            "fee_diff": 123.75,
+            "new_total_pnl": -287.1836,
+            "new_pnl_pct": -2.8718
+          },
+          "hl_tier0": {
+            "gross_pnl": -135.9336,
+            "fee_old_total": 275.0,
+            "fee_new_total": 123.75,
+            "fee_diff": 151.25,
+            "new_total_pnl": -259.6836,
+            "new_pnl_pct": -2.5968
+          },
+          "hl_tier0_hype40": {
+            "gross_pnl": -135.9336,
+            "fee_old_total": 275.0,
+            "fee_new_total": 74.25,
+            "fee_diff": 200.75,
+            "new_total_pnl": -210.1836,
+            "new_pnl_pct": -2.1018
+          },
+          "hl_tier0_ref4": {
+            "gross_pnl": -135.9336,
+            "fee_old_total": 275.0,
+            "fee_new_total": 118.8,
+            "fee_diff": 156.2,
+            "new_total_pnl": -254.7336,
+            "new_pnl_pct": -2.5473
+          }
+        },
+        "70/30 (taker/maker)": {
+          "bybit_default": {
+            "gross_pnl": -135.9336,
+            "fee_old_total": 275.0,
+            "fee_new_total": 122.375,
+            "fee_diff": 152.625,
+            "new_total_pnl": -258.3086,
+            "new_pnl_pct": -2.5831
+          },
+          "hl_tier0": {
+            "gross_pnl": -135.9336,
+            "fee_old_total": 275.0,
+            "fee_new_total": 99.0,
+            "fee_diff": 176.0,
+            "new_total_pnl": -234.9336,
+            "new_pnl_pct": -2.3493
+          },
+          "hl_tier0_hype40": {
+            "gross_pnl": -135.9336,
+            "fee_old_total": 275.0,
+            "fee_new_total": 59.4,
+            "fee_diff": 215.6,
+            "new_total_pnl": -195.3336,
+            "new_pnl_pct": -1.9533
+          },
+          "hl_tier0_ref4": {
+            "gross_pnl": -135.9336,
+            "fee_old_total": 275.0,
+            "fee_new_total": 95.04,
+            "fee_diff": 179.96,
+            "new_total_pnl": -230.9736,
+            "new_pnl_pct": -2.3097
+          }
+        },
+        "50/50 (taker/maker)": {
+          "bybit_default": {
+            "gross_pnl": -135.9336,
+            "fee_old_total": 275.0,
+            "fee_new_total": 103.125,
+            "fee_diff": 171.875,
+            "new_total_pnl": -239.0586,
+            "new_pnl_pct": -2.3906
+          },
+          "hl_tier0": {
+            "gross_pnl": -135.9336,
+            "fee_old_total": 275.0,
+            "fee_new_total": 82.5,
+            "fee_diff": 192.5,
+            "new_total_pnl": -218.4336,
+            "new_pnl_pct": -2.1843
+          },
+          "hl_tier0_hype40": {
+            "gross_pnl": -135.9336,
+            "fee_old_total": 275.0,
+            "fee_new_total": 49.5,
+            "fee_diff": 225.5,
+            "new_total_pnl": -185.4336,
+            "new_pnl_pct": -1.8543
+          },
+          "hl_tier0_ref4": {
+            "gross_pnl": -135.9336,
+            "fee_old_total": 275.0,
+            "fee_new_total": 79.2,
+            "fee_diff": 195.8,
+            "new_total_pnl": -215.1336,
+            "new_pnl_pct": -2.1513
+          }
+        }
+      }
+    },
+    "eed744b2-bea5-4b66-a140-925a1d196dcf": {
+      "symbol": "BTCUSDT",
+      "n_trades": 425,
+      "original_total_pnl": -355.1201,
+      "original_pnl_pct": -3.5512,
+      "avg_notional_assumption": 500.0,
+      "scenarios": {
+        "100% taker": {
+          "bybit_default": {
+            "gross_pnl": 69.8799,
+            "fee_old_total": 425.0,
+            "fee_new_total": 233.75,
+            "fee_diff": 191.25,
+            "new_total_pnl": -163.8701,
+            "new_pnl_pct": -1.6387
+          },
+          "hl_tier0": {
+            "gross_pnl": 69.8799,
+            "fee_old_total": 425.0,
+            "fee_new_total": 191.25,
+            "fee_diff": 233.75,
+            "new_total_pnl": -121.3701,
+            "new_pnl_pct": -1.2137
+          },
+          "hl_tier0_hype40": {
+            "gross_pnl": 69.8799,
+            "fee_old_total": 425.0,
+            "fee_new_total": 114.75,
+            "fee_diff": 310.25,
+            "new_total_pnl": -44.8701,
+            "new_pnl_pct": -0.4487
+          },
+          "hl_tier0_ref4": {
+            "gross_pnl": 69.8799,
+            "fee_old_total": 425.0,
+            "fee_new_total": 183.6,
+            "fee_diff": 241.4,
+            "new_total_pnl": -113.7201,
+            "new_pnl_pct": -1.1372
+          }
+        },
+        "70/30 (taker/maker)": {
+          "bybit_default": {
+            "gross_pnl": 69.8799,
+            "fee_old_total": 425.0,
+            "fee_new_total": 189.125,
+            "fee_diff": 235.875,
+            "new_total_pnl": -119.2451,
+            "new_pnl_pct": -1.1925
+          },
+          "hl_tier0": {
+            "gross_pnl": 69.8799,
+            "fee_old_total": 425.0,
+            "fee_new_total": 153.0,
+            "fee_diff": 272.0,
+            "new_total_pnl": -83.1201,
+            "new_pnl_pct": -0.8312
+          },
+          "hl_tier0_hype40": {
+            "gross_pnl": 69.8799,
+            "fee_old_total": 425.0,
+            "fee_new_total": 91.8,
+            "fee_diff": 333.2,
+            "new_total_pnl": -21.9201,
+            "new_pnl_pct": -0.2192
+          },
+          "hl_tier0_ref4": {
+            "gross_pnl": 69.8799,
+            "fee_old_total": 425.0,
+            "fee_new_total": 146.88,
+            "fee_diff": 278.12,
+            "new_total_pnl": -77.0001,
+            "new_pnl_pct": -0.77
+          }
+        },
+        "50/50 (taker/maker)": {
+          "bybit_default": {
+            "gross_pnl": 69.8799,
+            "fee_old_total": 425.0,
+            "fee_new_total": 159.375,
+            "fee_diff": 265.625,
+            "new_total_pnl": -89.4951,
+            "new_pnl_pct": -0.895
+          },
+          "hl_tier0": {
+            "gross_pnl": 69.8799,
+            "fee_old_total": 425.0,
+            "fee_new_total": 127.5,
+            "fee_diff": 297.5,
+            "new_total_pnl": -57.6201,
+            "new_pnl_pct": -0.5762
+          },
+          "hl_tier0_hype40": {
+            "gross_pnl": 69.8799,
+            "fee_old_total": 425.0,
+            "fee_new_total": 76.5,
+            "fee_diff": 348.5,
+            "new_total_pnl": -6.6201,
+            "new_pnl_pct": -0.0662
+          },
+          "hl_tier0_ref4": {
+            "gross_pnl": 69.8799,
+            "fee_old_total": 425.0,
+            "fee_new_total": 122.4,
+            "fee_diff": 302.6,
+            "new_total_pnl": -52.5201,
+            "new_pnl_pct": -0.5252
+          }
+        }
+      }
+    },
+    "fcc245db-34bc-48b6-8b9c-a4f4b85b5bab": {
+      "symbol": "ETHUSDT",
+      "n_trades": 446,
+      "original_total_pnl": -232.9282,
+      "original_pnl_pct": -2.3293,
+      "avg_notional_assumption": 500.0,
+      "scenarios": {
+        "100% taker": {
+          "bybit_default": {
+            "gross_pnl": 213.0718,
+            "fee_old_total": 446.0,
+            "fee_new_total": 245.3,
+            "fee_diff": 200.7,
+            "new_total_pnl": -32.2282,
+            "new_pnl_pct": -0.3223
+          },
+          "hl_tier0": {
+            "gross_pnl": 213.0718,
+            "fee_old_total": 446.0,
+            "fee_new_total": 200.7,
+            "fee_diff": 245.3,
+            "new_total_pnl": 12.3718,
+            "new_pnl_pct": 0.1237
+          },
+          "hl_tier0_hype40": {
+            "gross_pnl": 213.0718,
+            "fee_old_total": 446.0,
+            "fee_new_total": 120.42,
+            "fee_diff": 325.58,
+            "new_total_pnl": 92.6518,
+            "new_pnl_pct": 0.9265
+          },
+          "hl_tier0_ref4": {
+            "gross_pnl": 213.0718,
+            "fee_old_total": 446.0,
+            "fee_new_total": 192.672,
+            "fee_diff": 253.328,
+            "new_total_pnl": 20.3998,
+            "new_pnl_pct": 0.204
+          }
+        },
+        "70/30 (taker/maker)": {
+          "bybit_default": {
+            "gross_pnl": 213.0718,
+            "fee_old_total": 446.0,
+            "fee_new_total": 198.47,
+            "fee_diff": 247.53,
+            "new_total_pnl": 14.6018,
+            "new_pnl_pct": 0.146
+          },
+          "hl_tier0": {
+            "gross_pnl": 213.0718,
+            "fee_old_total": 446.0,
+            "fee_new_total": 160.56,
+            "fee_diff": 285.44,
+            "new_total_pnl": 52.5118,
+            "new_pnl_pct": 0.5251
+          },
+          "hl_tier0_hype40": {
+            "gross_pnl": 213.0718,
+            "fee_old_total": 446.0,
+            "fee_new_total": 96.336,
+            "fee_diff": 349.664,
+            "new_total_pnl": 116.7358,
+            "new_pnl_pct": 1.1674
+          },
+          "hl_tier0_ref4": {
+            "gross_pnl": 213.0718,
+            "fee_old_total": 446.0,
+            "fee_new_total": 154.1376,
+            "fee_diff": 291.8624,
+            "new_total_pnl": 58.9342,
+            "new_pnl_pct": 0.5893
+          }
+        },
+        "50/50 (taker/maker)": {
+          "bybit_default": {
+            "gross_pnl": 213.0718,
+            "fee_old_total": 446.0,
+            "fee_new_total": 167.25,
+            "fee_diff": 278.75,
+            "new_total_pnl": 45.8218,
+            "new_pnl_pct": 0.4582
+          },
+          "hl_tier0": {
+            "gross_pnl": 213.0718,
+            "fee_old_total": 446.0,
+            "fee_new_total": 133.8,
+            "fee_diff": 312.2,
+            "new_total_pnl": 79.2718,
+            "new_pnl_pct": 0.7927
+          },
+          "hl_tier0_hype40": {
+            "gross_pnl": 213.0718,
+            "fee_old_total": 446.0,
+            "fee_new_total": 80.28,
+            "fee_diff": 365.72,
+            "new_total_pnl": 132.7918,
+            "new_pnl_pct": 1.3279
+          },
+          "hl_tier0_ref4": {
+            "gross_pnl": 213.0718,
+            "fee_old_total": 446.0,
+            "fee_new_total": 128.448,
+            "fee_diff": 317.552,
+            "new_total_pnl": 84.6238,
+            "new_pnl_pct": 0.8462
+          }
+        }
+      }
+    },
+    "78253679-8c2d-4a2e-93f0-2eab1bde4428": {
+      "symbol": "ETHUSDT",
+      "n_trades": 385,
+      "original_total_pnl": -236.9475,
+      "original_pnl_pct": -2.3695,
+      "avg_notional_assumption": 500.0,
+      "scenarios": {
+        "100% taker": {
+          "bybit_default": {
+            "gross_pnl": 148.0525,
+            "fee_old_total": 385.0,
+            "fee_new_total": 211.75,
+            "fee_diff": 173.25,
+            "new_total_pnl": -63.6975,
+            "new_pnl_pct": -0.637
+          },
+          "hl_tier0": {
+            "gross_pnl": 148.0525,
+            "fee_old_total": 385.0,
+            "fee_new_total": 173.25,
+            "fee_diff": 211.75,
+            "new_total_pnl": -25.1975,
+            "new_pnl_pct": -0.252
+          },
+          "hl_tier0_hype40": {
+            "gross_pnl": 148.0525,
+            "fee_old_total": 385.0,
+            "fee_new_total": 103.95,
+            "fee_diff": 281.05,
+            "new_total_pnl": 44.1025,
+            "new_pnl_pct": 0.441
+          },
+          "hl_tier0_ref4": {
+            "gross_pnl": 148.0525,
+            "fee_old_total": 385.0,
+            "fee_new_total": 166.32,
+            "fee_diff": 218.68,
+            "new_total_pnl": -18.2675,
+            "new_pnl_pct": -0.1827
+          }
+        },
+        "70/30 (taker/maker)": {
+          "bybit_default": {
+            "gross_pnl": 148.0525,
+            "fee_old_total": 385.0,
+            "fee_new_total": 171.325,
+            "fee_diff": 213.675,
+            "new_total_pnl": -23.2725,
+            "new_pnl_pct": -0.2327
+          },
+          "hl_tier0": {
+            "gross_pnl": 148.0525,
+            "fee_old_total": 385.0,
+            "fee_new_total": 138.6,
+            "fee_diff": 246.4,
+            "new_total_pnl": 9.4525,
+            "new_pnl_pct": 0.0945
+          },
+          "hl_tier0_hype40": {
+            "gross_pnl": 148.0525,
+            "fee_old_total": 385.0,
+            "fee_new_total": 83.16,
+            "fee_diff": 301.84,
+            "new_total_pnl": 64.8925,
+            "new_pnl_pct": 0.6489
+          },
+          "hl_tier0_ref4": {
+            "gross_pnl": 148.0525,
+            "fee_old_total": 385.0,
+            "fee_new_total": 133.056,
+            "fee_diff": 251.944,
+            "new_total_pnl": 14.9965,
+            "new_pnl_pct": 0.15
+          }
+        },
+        "50/50 (taker/maker)": {
+          "bybit_default": {
+            "gross_pnl": 148.0525,
+            "fee_old_total": 385.0,
+            "fee_new_total": 144.375,
+            "fee_diff": 240.625,
+            "new_total_pnl": 3.6775,
+            "new_pnl_pct": 0.0368
+          },
+          "hl_tier0": {
+            "gross_pnl": 148.0525,
+            "fee_old_total": 385.0,
+            "fee_new_total": 115.5,
+            "fee_diff": 269.5,
+            "new_total_pnl": 32.5525,
+            "new_pnl_pct": 0.3255
+          },
+          "hl_tier0_hype40": {
+            "gross_pnl": 148.0525,
+            "fee_old_total": 385.0,
+            "fee_new_total": 69.3,
+            "fee_diff": 315.7,
+            "new_total_pnl": 78.7525,
+            "new_pnl_pct": 0.7875
+          },
+          "hl_tier0_ref4": {
+            "gross_pnl": 148.0525,
+            "fee_old_total": 385.0,
+            "fee_new_total": 110.88,
+            "fee_diff": 274.12,
+            "new_total_pnl": 37.1725,
+            "new_pnl_pct": 0.3717
+          }
+        }
+      }
+    }
+  },
+  "config": {
+    "capital_init": 10000.0,
+    "original_fee_used_in_backtest": {
+      "taker": 0.001,
+      "maker": 0.001
+    },
+    "fee_schedules": {
+      "bybit_default": {
+        "taker": 0.00055,
+        "maker": 0.0002,
+        "name": "Bybit (default)"
+      },
+      "hl_tier0": {
+        "taker": 0.00045,
+        "maker": 0.00015,
+        "name": "Hyperliquid Tier 0"
+      },
+      "hl_tier0_hype40": {
+        "taker": 0.00027,
+        "maker": 9e-05,
+        "name": "Hyperliquid Tier 0 + HYPE 40% stake"
+      },
+      "hl_tier0_ref4": {
+        "taker": 0.000432,
+        "maker": 0.000144,
+        "name": "Hyperliquid Tier 0 + 4% referral"
+      }
+    },
+    "mix_scenarios": [
+      [
+        "100% taker",
+        1.0
+      ],
+      [
+        "70/30 (taker/maker)",
+        0.7
+      ],
+      [
+        "50/50 (taker/maker)",
+        0.5
+      ]
+    ]
+  },
+  "portfolio_summary": {
+    "100% taker": {
+      "bybit_default": {
+        "portfolio_pnl_pct_30d": -2.0678,
+        "portfolio_fee_total_30d_usd": 1040.6
+      },
+      "hl_tier0": {
+        "portfolio_pnl_pct_30d": -1.6894,
+        "portfolio_fee_total_30d_usd": 851.4
+      },
+      "hl_tier0_hype40": {
+        "portfolio_pnl_pct_30d": -1.0082,
+        "portfolio_fee_total_30d_usd": 510.84
+      },
+      "hl_tier0_ref4": {
+        "portfolio_pnl_pct_30d": -1.6213,
+        "portfolio_fee_total_30d_usd": 817.34
+      }
+    },
+    "70/30 (taker/maker)": {
+      "bybit_default": {
+        "portfolio_pnl_pct_30d": -1.6704,
+        "portfolio_fee_total_30d_usd": 841.94
+      },
+      "hl_tier0": {
+        "portfolio_pnl_pct_30d": -1.3488,
+        "portfolio_fee_total_30d_usd": 681.12
+      },
+      "hl_tier0_hype40": {
+        "portfolio_pnl_pct_30d": -0.8039,
+        "portfolio_fee_total_30d_usd": 408.67
+      },
+      "hl_tier0_ref4": {
+        "portfolio_pnl_pct_30d": -1.2943,
+        "portfolio_fee_total_30d_usd": 653.88
+      }
+    },
+    "50/50 (taker/maker)": {
+      "bybit_default": {
+        "portfolio_pnl_pct_30d": -1.4056,
+        "portfolio_fee_total_30d_usd": 709.5
+      },
+      "hl_tier0": {
+        "portfolio_pnl_pct_30d": -1.1218,
+        "portfolio_fee_total_30d_usd": 567.6
+      },
+      "hl_tier0_hype40": {
+        "portfolio_pnl_pct_30d": -0.6677,
+        "portfolio_fee_total_30d_usd": 340.56
+      },
+      "hl_tier0_ref4": {
+        "portfolio_pnl_pct_30d": -1.0764,
+        "portfolio_fee_total_30d_usd": 544.9
+      }
+    }
+  }
+}

@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getRobots, createRobot, deleteRobot, startRobot, stopRobot, pauseRobot, getSymbols } from '../services/api';
+import { getRobots, createRobot, deleteRobot, startRobot, stopRobot, pauseRobot, getSymbols, getRobotCircuitBreaker, getRobotHealth } from '../services/api';
 import useStore from '../store/useStore';
+import StartConfirmModal from '../components/Modals/StartConfirmModal';
 
 const STRATEGIES = [
   { value: 'kalman_fair', label: 'Preço Justo (Kalman)' },
@@ -76,6 +77,19 @@ const S = {
     textAlign: 'center', padding: '60px', color: '#718096',
     fontSize: 15, gridColumn: '1 / -1',
   },
+  cbBadge: (tier) => ({
+    display: 'inline-block', padding: '2px 8px', borderRadius: 6, fontSize: 10, fontWeight: 700,
+    marginLeft: 6, verticalAlign: 'middle',
+    background: tier === 'TIER_1' ? 'rgba(236,201,75,0.2)'
+      : tier === 'TIER_2' ? 'rgba(237,137,54,0.2)'
+      : 'rgba(245,101,101,0.2)',
+    color: tier === 'TIER_1' ? '#ecc94b'
+      : tier === 'TIER_2' ? '#ed8936'
+      : '#f56565',
+    border: `1px solid ${tier === 'TIER_1' ? 'rgba(236,201,75,0.4)'
+      : tier === 'TIER_2' ? 'rgba(237,137,54,0.4)'
+      : 'rgba(245,101,101,0.4)'}`,
+  }),
 };
 
 const DEFAULT_FORM = {
@@ -93,8 +107,76 @@ const DEFAULT_FORM = {
   capital_initial: 1000,
 };
 
+const CB_LABELS = {
+  TIER_1: 'CB-1: 50%',
+  TIER_2: 'CB-2: PAUSA',
+  TIER_3: 'CB-3: EMERGENCIA',
+};
+
+function CircuitBreakerBadge({ robotId, isActive }) {
+  const [tier, setTier] = useState(null);
+
+  useEffect(() => {
+    if (!isActive) { setTier(null); return; }
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const cb = await getRobotCircuitBreaker(robotId);
+        if (!cancelled && cb.tier !== 'NORMAL') setTier(cb.tier);
+        else if (!cancelled) setTier(null);
+      } catch { /* ignore */ }
+    };
+    poll();
+    const iv = setInterval(poll, 30000);
+    return () => { cancelled = true; clearInterval(iv); };
+  }, [robotId, isActive]);
+
+  if (!tier || !CB_LABELS[tier]) return null;
+  return <span style={S.cbBadge(tier)}>{CB_LABELS[tier]}</span>;
+}
+
+function HealthBadge({ robotId, status }) {
+  const [health, setHealth] = useState(null);
+
+  useEffect(() => {
+    if (status !== 'active') { setHealth(null); return; }
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const data = await getRobotHealth(robotId);
+        if (!cancelled) setHealth(data);
+      } catch { /* robot may not have detector yet */ }
+    };
+    poll();
+    const iv = setInterval(poll, 60000);
+    return () => { cancelled = true; clearInterval(iv); };
+  }, [robotId, status]);
+
+  if (!health) return null;
+
+  const colors = {
+    green: { bg: 'rgba(72,187,120,0.15)', fg: '#48bb78' },
+    yellow: { bg: 'rgba(236,201,75,0.15)', fg: '#ecc94b' },
+    red: { bg: 'rgba(245,101,101,0.15)', fg: '#f56565' },
+  };
+  const labels = { green: 'SAUDAVEL', yellow: 'ATENCAO', red: 'DECAY' };
+  const c = colors[health.status] || colors.green;
+  const sortino = health.sortino?.rolling;
+
+  return (
+    <span style={{
+      display: 'inline-block', padding: '3px 8px', borderRadius: 6, fontSize: 10, fontWeight: 700,
+      background: c.bg, color: c.fg, marginLeft: 4,
+    }}>
+      {labels[health.status] || health.status}
+      {health.status !== 'green' && sortino != null && ` S:${sortino.toFixed(1)}`}
+    </span>
+  );
+}
+
 function RobotCard({ robot, onRefresh, onView }) {
   const [loading, setLoading] = useState(false);
+  const [showStartConfirm, setShowStartConfirm] = useState(false);
   const addToast = useStore(s => s.addToast);
 
   const action = async (fn) => {
@@ -102,7 +184,11 @@ function RobotCard({ robot, onRefresh, onView }) {
     try { await fn(); await onRefresh(); } catch (e) { addToast(e.message, 'error'); } finally { setLoading(false); }
   };
 
-  const pnl = robot.capital_current - robot.capital_initial;
+  // Prefere dados em tempo real (via WebSocket) sobre dados estáticos do banco
+  const stats = robot.realtime_stats;
+  const capital = stats?.capital_current ?? robot.capital_current ?? robot.capital_initial;
+  const pnl = stats?.total_pnl ?? (capital - robot.capital_initial);
+  const lastPrice = stats?.last_price;
 
   return (
     <div style={S.card}>
@@ -114,7 +200,11 @@ function RobotCard({ robot, onRefresh, onView }) {
           </div>
           <div style={{ fontSize: 12, color: '#718096', marginTop: 3 }}>{robot.symbol} · {robot.timeframe}</div>
         </div>
-        <span style={S.badge(robot.status)}>{robot.status}</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span style={S.badge(robot.status)}>{robot.status}</span>
+          <CircuitBreakerBadge robotId={robot.id} isActive={robot.status === 'active'} />
+          <HealthBadge robotId={robot.id} status={robot.status} />
+        </div>
       </div>
 
       <div style={S.row}>
@@ -124,20 +214,28 @@ function RobotCard({ robot, onRefresh, onView }) {
         </span>
       </div>
       <div style={S.row}><span style={S.rowLabel}>Modo</span><span style={S.rowValue}>{robot.mode}</span></div>
-      <div style={S.row}><span style={S.rowLabel}>Capital</span><span style={S.rowValue}>${robot.capital_current?.toFixed(2)}</span></div>
+      <div style={S.row}><span style={S.rowLabel}>Capital</span><span style={S.rowValue}>${capital?.toFixed(2)}</span></div>
       <div style={S.row}>
         <span style={S.rowLabel}>P&L</span>
         <span style={{ ...S.rowValue, color: pnl >= 0 ? '#48bb78' : '#f56565' }}>
           {pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}
+          {stats?.unrealized_pnl ? ` (${stats.unrealized_pnl >= 0 ? '+' : ''}${stats.unrealized_pnl.toFixed(2)} aberto)` : ''}
         </span>
       </div>
+      {lastPrice && <div style={S.row}><span style={S.rowLabel}>Último Preço</span><span style={S.rowValue}>${lastPrice.toLocaleString()}</span></div>}
+      {stats?.total_fees != null && stats.total_fees > 0 && (
+        <div style={S.row}>
+          <span style={S.rowLabel}>Fees Pagas</span>
+          <span style={{...S.rowValue, color: '#f6ad55'}}>${stats.total_fees.toFixed(2)}</span>
+        </div>
+      )}
       <div style={S.row}><span style={S.rowLabel}>SL / TP</span><span style={S.rowValue}>{robot.stop_loss_pct}% / {robot.take_profit_pct}%</span></div>
 
       <div style={S.actions}>
         <button style={{ ...S.btn, ...S.btnSecondary, fontSize: 12 }} onClick={() => onView(robot.id)}>Ver →</button>
         {robot.status !== 'active' && (
           <button style={{ ...S.btn, ...S.btnSuccess, fontSize: 12 }} disabled={loading}
-            onClick={() => action(() => startRobot(robot.id))}>▶ Iniciar</button>
+            onClick={() => setShowStartConfirm(true)}>▶ Iniciar</button>
         )}
         {robot.status === 'active' && (
           <>
@@ -154,6 +252,18 @@ function RobotCard({ robot, onRefresh, onView }) {
           </button>
         )}
       </div>
+
+      {showStartConfirm && (
+        <StartConfirmModal
+          robot={robot}
+          loading={loading}
+          onClose={() => setShowStartConfirm(false)}
+          onConfirm={async () => {
+            await action(() => startRobot(robot.id));
+            setShowStartConfirm(false);
+          }}
+        />
+      )}
     </div>
   );
 }

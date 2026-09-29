@@ -2,9 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { getSymbols, evolutionAPI, dataCentralAPI, checkBackend } from '../services/api';
 import useStore from '../store/useStore';
+import EvolutionETA from '../components/Evolution/EvolutionETA';
 
 const TIMEFRAMES = ['5m', '15m', '30m', '1h', '2h', '4h', '1d'];
-const SYMBOLS_DEFAULT = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'ADAUSDT', 'DOGEUSDT', 'AVAXUSDT', 'DOTUSDT', 'LINKUSDT'];
+const SYMBOLS_DEFAULT = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'ADAUSDT', 'DOGEUSDT', 'AVAXUSDT', 'DOTUSDT', 'LINKUSDT', 'PAXGUSDT', 'SPXUSDT'];
 
 const S = {
   layout: { display: 'grid', gridTemplateColumns: '360px 1fr', gap: 24, alignItems: 'start' },
@@ -119,46 +120,98 @@ export default function Evolution() {
   const [mode, setMode] = useState('single');
   const [selectedSymbols, setSelectedSymbols] = useState(['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
   const [form, setForm] = useState({
-    symbol: 'BTCUSDT', timeframe: '1h', population_size: 20, generations: 30,
-    capital: 1000, position_size: 100, days: 30, max_workers: 1,
-    wf_windows: 1, wf_aggregation: 'mean'
+    symbol: 'BTCUSDT', timeframe: '1h', population_size: 80, generations: 60,
+    capital: 1000, position_size: 100, days: 365, max_workers: 1,
+    wf_windows: 5, wf_aggregation: 'min'
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [deployTarget, setDeployTarget] = useState(null);
   const [activeViewMethod, setActiveViewMethod] = useState('risk_parity');
+  const [turboMode, setTurboMode] = useState(false);
+  const [turboPortfolioTaskId, setTurboPortfolioTaskId] = useState(null);
+  const [turboPortfolioStatus, setTurboPortfolioStatus] = useState(null);
+  const [turboPolling, setTurboPolling] = useState(null);
 
   useEffect(() => {
     getSymbols().then(s => s?.length && setSymbols(s)).catch(()=>{});
-    const savedEvo = localStorage.getItem('evo_task_id');
-    if (savedEvo && !evoTaskId) startEvoPolling(savedEvo);
-    const savedPortfolio = localStorage.getItem('portfolio_task_id');
-    if (savedPortfolio && !portfolioTaskId) startPortfolioPolling(savedPortfolio);
+    // Resume turbo portfolio polling (evo/portfolio polling now handled by App.js)
+    const savedTurboPortfolio = localStorage.getItem('turbo_portfolio_task_id');
+    if (savedTurboPortfolio) {
+      setTurboPortfolioTaskId(savedTurboPortfolio);
+      setTurboMode(true);
+      startTurboPolling(savedTurboPortfolio);
+    }
+    return () => { if (turboPolling) clearInterval(turboPolling); };
   }, []);
 
   const set_ = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const toggleSymbol = s => setSelectedSymbols(p => p.includes(s) ? p.filter(x => x !== s) : [...p, s]);
 
+  const startTurboPolling = (taskId) => {
+    if (turboPolling) clearInterval(turboPolling);
+    localStorage.setItem('turbo_portfolio_task_id', taskId);
+    setTurboPortfolioTaskId(taskId);
+    setTurboPortfolioStatus(null);
+    const poll = setInterval(async () => {
+      try {
+        const res = await evolutionAPI.getTurboPortfolioStatus(taskId);
+        setTurboPortfolioStatus(res);
+        if (res.status === 'done' || res.status === 'error') {
+          clearInterval(poll);
+          setTurboPolling(null);
+        }
+      } catch (e) {
+        if (e.response?.status === 404) {
+          clearInterval(poll);
+          setTurboPolling(null);
+          setTurboPortfolioTaskId(null);
+          setTurboPortfolioStatus(null);
+          localStorage.removeItem('turbo_portfolio_task_id');
+        }
+      }
+    }, 3000);
+    setTurboPolling(poll);
+  };
+
+  const stopTurboPolling = () => {
+    if (turboPolling) clearInterval(turboPolling);
+    if (turboPortfolioTaskId) {
+      evolutionAPI.cancelTurboPortfolio(turboPortfolioTaskId).catch(() => {});
+    }
+    setTurboPolling(null);
+    setTurboPortfolioTaskId(null);
+    setTurboPortfolioStatus(null);
+    localStorage.removeItem('turbo_portfolio_task_id');
+  };
+
   const startEvolution = async () => {
     setLoading(true); setError(null);
     try {
       if (mode === 'portfolio') {
-        const payload = { ...form, symbols: selectedSymbols };
-        const res = await evolutionAPI.startPortfolio(payload);
-        startPortfolioPolling(res.task_id);
+        if (turboMode) {
+          const payload = { symbols: selectedSymbols, days: form.days, generations: form.generations, population_size: form.population_size, capital: form.capital, timeframe: form.timeframe || '1h', use_surrogate: true };
+          const res = await evolutionAPI.startTurboPortfolio(payload);
+          startTurboPolling(res.task_id);
+        } else {
+          const payload = { ...form, symbols: selectedSymbols };
+          const res = await evolutionAPI.startPortfolio(payload);
+          startPortfolioPolling(res.task_id);
+        }
       } else {
         const res = await evolutionAPI.start({ ...form });
         startEvoPolling(res.task_id);
       }
-    } catch (e) { 
+    } catch (e) {
       const msg = e.response?.data?.detail;
       setError(typeof msg === 'string' ? msg : JSON.stringify(msg) || e.message);
     }
     finally { setLoading(false); }
   };
 
-  const isRunning = mode === 'portfolio' ? ['downloading', 'evolving', 'optimizing', 'running'].includes(portfolioStatus?.status) : evoStatus?.status === 'running';
-  const status = mode === 'portfolio' ? portfolioStatus : evoStatus;
+  const activePortfolioStatus = turboMode ? turboPortfolioStatus : portfolioStatus;
+  const isRunning = mode === 'portfolio' ? ['downloading', 'evolving', 'optimizing', 'running'].includes(activePortfolioStatus?.status) : evoStatus?.status === 'running';
+  const status = mode === 'portfolio' ? activePortfolioStatus : evoStatus;
 
   return (
     <div>
@@ -205,11 +258,48 @@ export default function Evolution() {
             <div style={S.formGroup}><label style={S.label}>Pop.</label><input style={S.input} type="number" value={form.population_size} onChange={e=>set_('population_size',Number(e.target.value))} /></div>
             <div style={S.formGroup}><label style={S.label}>Gen.</label><input style={S.input} type="number" value={form.generations} onChange={e=>set_('generations',Number(e.target.value))} /></div>
           </div>
+          {mode === 'portfolio' && (
+            <div style={{ ...S.formGroup, display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 8, background: turboMode ? 'rgba(124,106,247,0.08)' : 'transparent', border: turboMode ? '1px solid #7c6af730' : '1px solid transparent' }}>
+              <label style={{ ...S.label, marginBottom: 0, cursor: 'pointer', flex: 1 }} onClick={() => setTurboMode(!turboMode)}>
+                Turbo Mode
+              </label>
+              <div
+                onClick={() => setTurboMode(!turboMode)}
+                style={{
+                  width: 40, height: 22, borderRadius: 11, cursor: 'pointer',
+                  background: turboMode ? '#7c6af7' : '#2d3748',
+                  position: 'relative', transition: 'background 0.2s',
+                }}
+              >
+                <div style={{
+                  width: 18, height: 18, borderRadius: '50%', background: '#fff',
+                  position: 'absolute', top: 2,
+                  left: turboMode ? 20 : 2, transition: 'left 0.2s',
+                }} />
+              </div>
+            </div>
+          )}
+          {turboMode && mode === 'portfolio' && (
+            <div style={{ fontSize: 10, color: '#7c6af7', marginBottom: 10, padding: '0 4px' }}>
+              Vectorized engine: 20-70x faster per eval. Surrogate model prunes weak candidates.
+            </div>
+          )}
+          {!turboMode && (
+            <div style={S.formGroup}>
+              <label style={S.label}>Walk-Forward Windows</label>
+              <select style={S.select} value={form.wf_windows} onChange={e=>set_('wf_windows',Number(e.target.value))}>
+                <option value={1}>1 (Sem WF - rapido mas overfitting)</option>
+                <option value={3}>3 (Leve)</option>
+                <option value={5}>5 (Recomendado)</option>
+                <option value={7}>7 (Rigoroso)</option>
+              </select>
+            </div>
+          )}
           {error && <div style={{ color: '#f56565', fontSize: 11, marginBottom: 12, fontWeight: 600, background: 'rgba(245,101,101,0.1)', padding: 8, borderRadius: 6 }}>⚠️ {error}</div>}
           {!isRunning ? (
-            <button style={S.btn} onClick={startEvolution} disabled={loading}>{loading ? 'Iniciando...' : 'Iniciar Evolucao'}</button>
+            <button style={S.btn} onClick={startEvolution} disabled={loading}>{loading ? 'Iniciando...' : (turboMode && mode === 'portfolio' ? 'Iniciar Turbo Evolucao' : 'Iniciar Evolucao')}</button>
           ) : (
-            <button style={S.btnCancel} onClick={() => mode === 'portfolio' ? stopPortfolioPolling() : stopEvoPolling()}>Cancelar</button>
+            <button style={S.btnCancel} onClick={() => mode === 'portfolio' ? (turboMode ? stopTurboPolling() : stopPortfolioPolling()) : stopEvoPolling()}>Cancelar</button>
           )}
         </div>
 
@@ -225,6 +315,12 @@ export default function Evolution() {
                   <div style={{ fontSize: 12, color: '#718096' }}>
                     {form.symbol} · {form.timeframe} · Geração {status.generation} de {form.generations}
                   </div>
+                  {/* UX-04: ETA based on observed generations-per-second */}
+                  <EvolutionETA
+                    generation={status.generation || 0}
+                    total={form.generations}
+                    running={status.status === 'running'}
+                  />
                 </div>
                 <div style={{ textAlign: 'right' }}>
                   <div style={{ fontSize: 18, fontWeight: 800, color: '#48bb78' }}>{status.best_fitness?.toFixed(4)}</div>
@@ -284,7 +380,7 @@ export default function Evolution() {
                     <div key={s} style={{ background: '#0f1117', borderRadius: 8, padding: '10px 14px', border: `1px solid ${color}30`, minWidth: 120 }}>
                       <div style={{ fontSize: 12, fontWeight: 700, color }}>{s.replace('USDT','')}</div>
                       <div style={{ fontSize: 10, color: '#718096', marginTop: 4 }}>
-                        {ss === 'done' ? `✅ Fit: ${bf.toFixed(3)}` : 
+                        {ss === 'done' ? `✅ Fit: ${(bf ?? 0).toFixed(3)}` :
                          ss === 'running' ? `🧬 Gen ${gen}` : 
                          ss === 'downloading' ? '⏳ Baixando' : '💤 Aguardando'}
                       </div>
@@ -313,9 +409,9 @@ export default function Evolution() {
                   {Object.entries(status.comparison).map(([m, data]) => (
                     <tr key={m} style={{ background: activeViewMethod === m ? 'rgba(124,106,247,0.05)' : 'transparent' }}>
                       <td style={S.td}><strong>{data.method_label}</strong></td>
-                      <td style={{ ...S.td, color: '#48bb78', fontWeight: 700 }}>{data.sharpe.toFixed(2)}</td>
-                      <td style={S.td}>{(data.portfolio_return*100).toFixed(1)}%</td>
-                      <td style={{ ...S.td, color: '#f56565' }}>{data.max_drawdown.toFixed(1)}%</td>
+                      <td style={{ ...S.td, color: '#48bb78', fontWeight: 700 }}>{(data.portfolio_sharpe ?? data.sharpe ?? 0).toFixed(2)}</td>
+                      <td style={S.td}>{((data.portfolio_return ?? 0)*100).toFixed(1)}%</td>
+                      <td style={{ ...S.td, color: '#f56565' }}>{(data.max_drawdown ?? 0).toFixed(1)}%</td>
                       <td style={S.td}>
                         <button style={{ ...S.btnDeploy, fontSize: 10 }} onClick={() => setActiveViewMethod(m)}>Ver Pesos</button>
                       </td>
@@ -339,7 +435,7 @@ export default function Evolution() {
               <div style={S.panelTitle}>🛡️ Deploy de Comites Individuais</div>
               {Object.entries(status.best_genomes_per_symbol).map(([symbol, genomes]) => (
                 <div key={symbol} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid #1e2433' }}>
-                  <div style={{ fontSize: 13, fontWeight: 700 }}>{symbol} <span style={{ color: '#718096', fontWeight: 400 }}>(Top 1 Fitness: {genomes[0].fitness.toFixed(3)})</span></div>
+                  <div style={{ fontSize: 13, fontWeight: 700 }}>{symbol} <span style={{ color: '#718096', fontWeight: 400 }}>(Top 1 Fitness: {(genomes[0]?.fitness ?? 0).toFixed(3)})</span></div>
                   <button 
                     style={{ ...S.btnDeploy, background: 'rgba(72,187,120,0.1)', color: '#48bb78', border: '1px solid #48bb78' }}
                     onClick={async () => {
@@ -365,7 +461,7 @@ export default function Evolution() {
                 <thead><tr>{['#', 'Fitness', 'Sharpe', 'Trades', 'Deploy'].map(h=><th key={h} style={S.th}>{h}</th>)}</tr></thead>
                 <tbody>
                   {status.population?.map((g,i)=>(
-                    <tr key={g.genome_id}><td style={S.td}>#{i+1}</td><td style={S.td}>{g.fitness.toFixed(4)}</td><td style={S.td}>{g.sharpe.toFixed(2)}</td><td style={S.td}>{g.n_trades}</td><td style={S.td}><button style={S.btnDeploy} onClick={()=>setDeployTarget(g)}>Deploy</button></td></tr>
+                    <tr key={g.genome_id}><td style={S.td}>#{i+1}</td><td style={S.td}>{(g.fitness ?? 0).toFixed(4)}</td><td style={S.td}>{(g.sharpe ?? 0).toFixed(2)}</td><td style={S.td}>{g.n_trades ?? 0}</td><td style={S.td}><button style={S.btnDeploy} onClick={()=>setDeployTarget(g)}>Deploy</button></td></tr>
                   ))}
                 </tbody>
               </table>
@@ -374,7 +470,12 @@ export default function Evolution() {
         </div>
       </div>
 
-      {deployTarget && <DeployModal genome={deployTarget} taskId={evoTaskId || status?.task_id} onClose={()=>setDeployTarget(null)} onDeployed={()=>addToast('Robo criado!', 'success')} />}
+      {/* UI1 fix: guard against undefined taskId */}
+      {deployTarget && (evoTaskId || status?.task_id) ? (
+        <DeployModal genome={deployTarget} taskId={evoTaskId || status?.task_id} onClose={()=>setDeployTarget(null)} onDeployed={()=>addToast('Robo criado!', 'success')} />
+      ) : deployTarget ? (
+        <div style={{ padding: 20, color: '#ECC94B', textAlign: 'center' }}>Nenhuma evolucao ativa para deploy.</div>
+      ) : null}
     </div>
   );
 }

@@ -1,0 +1,278 @@
+{
+  "timestamp": "2026-05-25T12:02:27.137547+00:00",
+  "config": {
+    "backtest_days": 30,
+    "timeframe": "5m",
+    "capital_per_bot": 10000.0,
+    "position_size_pct": 100.0,
+    "criteria": {
+      "wfm_min_stability": 1.5,
+      "mc_max_degradation_pct": 30.0,
+      "spp_min_robustness": 0.6
+    }
+  },
+  "eligible_count": 5,
+  "bots": [
+    {
+      "name": "BTC_a0eb350f_top1",
+      "symbol": "BTCUSDT",
+      "genome_id": "03377c0b-5ca4-4a55-95b1-4e40e85cb156",
+      "rank": 1,
+      "metrics_backtest_original": {
+        "fitness": 0.5024,
+        "sharpe": 8.7688,
+        "sortino": 24.6089,
+        "n_trades": 180,
+        "max_drawdown": 4.3829,
+        "win_rate": 0.6743,
+        "profit_factor": 19.6458,
+        "dsr": 1.0
+      },
+      "validation": {
+        "wfm_stability": 21.7566,
+        "mc_degradation_pct": 7.34,
+        "spp_robustness": 0.9773
+      },
+      "live_backtest": {
+        "trades": 361,
+        "capital_final": 9350.645730886152,
+        "total_pnl_pct": -6.493542691138482
+      }
+    },
+    {
+      "name": "BTC_a0eb350f_top2",
+      "symbol": "BTCUSDT",
+      "genome_id": "0436fafe-6fbf-4655-8866-59ba6e963c6a",
+      "rank": 2,
+      "metrics_backtest_original": {
+        "fitness": 0.4736,
+        "sharpe": 6.383,
+        "sortino": 20.8268,
+        "n_trades": 196,
+        "max_drawdown": 5.2929,
+        "win_rate": 0.5427,
+        "profit_factor": 5.4524,
+        "dsr": 1.0
+      },
+      "validation": {
+        "wfm_stability": 11.8968,
+        "mc_degradation_pct": 12.08,
+        "spp_robustness": 0.9773
+      },
+      "live_backtest": {
+        "trades": 275,
+        "capital_final": 9589.066367065834,
+        "total_pnl_pct": -4.109336329341659
+      }
+    },
+    {
+      "name": "BTC_a0eb350f_top3",
+      "symbol": "BTCUSDT",
+      "genome_id": "eed744b2-bea5-4b66-a140-925a1d196dcf",
+      "rank": 3,
+      "metrics_backtest_original": {
+        "fitness": 0.4696,
+        "sharpe": 7.2582,
+        "sortino": 13.7868,
+        "n_trades": 127,
+        "max_drawdown": 1.3124,
+        "win_rate": 0.5679,
+        "profit_factor": 4.1999,
+        "dsr": 1.0
+      },
+      "validation": {
+        "wfm_stability": 7.9343,
+        "mc_degradation_pct": 6.76,
+        "spp_robustness": 0.9091
+      },
+      "live_backtest": {
+        "trades": 425,
+        "capital_final": 9644.87987656502,
+        "total_pnl_pct": -3.551201234349792
+      }
+    },
+    {
+      "name": "ETH_06378c01_top1",
+      "symbol": "ETHUSDT",
+      "genome_id": "fcc245db-34bc-48b6-8b9c-a4f4b85b5bab",
+      "rank": 1,
+      "metrics_backtest_original": {
+        "fitness": 0.4885,
+        "sharpe": 7.9919,
+        "sortino": 17.7401,
+        "n_trades": 219,
+        "max_drawdown": 3.1905,
+        "win_rate": 0.6711,
+        "profit_factor": 6.7259,
+        "dsr": 1.0
+      },
+      "validation": {
+        "wfm_stability": 11.7112,
+        "mc_degradation_pct": 1.78,
+        "spp_robustness": 0.9773
+      },
+      "live_backtest": {
+        "trades": 446,
+        "capital_final": 9767.071767453088,
+        "total_pnl_pct": -2.329282325469121
+      }
+    },
+    {
+      "name": "ETH_06378c01_top2",
+      "symbol": "ETHUSDT",
+      "genome_id": "78253679-8c2d-4a2e-93f0-2eab1bde4428",
+      "rank": 2,
+      "metrics_backtest_original": {
+        "fitness": 0.4847,
+        "sharpe": 8.8472,
+        "sortino": 22.9761,
+        "n_trades": 191,
+        "max_drawdown": 1.3548,
+        "win_rate": 0.6978,
+        "profit_factor": 8.8367,
+        "dsr": 1.0
+      },
+      "validation": {
+        "wfm_stability": 13.468,
+        "mc_degradation_pct": 5.22,
+        "spp_robustness": 0.9545
+      },
+      "live_backtest": {
+        "trades": 385,
+        "capital_final": 9763.052535689865,
+        "total_pnl_pct": -2.369474643101348
+      }
+    }
+  ],
+  "correlation_matrix": {
+    "BTC_03377c0b_top1": {
+      "BTC_03377c0b_top1": 1.0,
+      "BTC_0436fafe_top2": 0.3861152842881878,
+      "BTC_eed744b2_top3": 0.12108804907744533,
+      "ETH_fcc245db_top1": 0.27899150821393315,
+      "ETH_78253679_top2": 0.23531812885006598
+    },
+    "BTC_0436fafe_top2": {
+      "BTC_03377c0b_top1": 0.3861152842881878,
+      "BTC_0436fafe_top2": 1.0,
+      "BTC_eed744b2_top3": 0.07126317887809798,
+      "ETH_fcc245db_top1": 0.15160243738165274,
+      "ETH_78253679_top2": 0.1072590486471394
+    },
+    "BTC_eed744b2_top3": {
+      "BTC_03377c0b_top1": 0.12108804907744533,
+      "BTC_0436fafe_top2": 0.07126317887809798,
+      "BTC_eed744b2_top3": 1.0,
+      "ETH_fcc245db_top1": 0.1736518112617057,
+      "ETH_78253679_top2": 0.2005704346441601
+    },
+    "ETH_fcc245db_top1": {
+      "BTC_03377c0b_top1": 0.27899150821393315,
+      "BTC_0436fafe_top2": 0.15160243738165274,
+      "BTC_eed744b2_top3": 0.1736518112617057,
+      "ETH_fcc245db_top1": 1.0,
+      "ETH_78253679_top2": 0.46610555434214
+    },
+    "ETH_78253679_top2": {
+      "BTC_03377c0b_top1": 0.23531812885006598,
+      "BTC_0436fafe_top2": 0.1072590486471394,
+      "BTC_eed744b2_top3": 0.2005704346441601,
+      "ETH_fcc245db_top1": 0.46610555434214,
+      "ETH_78253679_top2": 1.0
+    }
+  },
+  "portfolio_metrics": {
+    "n_points": 718,
+    "annual_return_pct": -32.8519,
+    "annual_vol_pct": 0.9032,
+    "sharpe_portfolio": -36.3723,
+    "weighted_avg_sharpe": -22.6383,
+    "diversification_ratio": 1.6067,
+    "max_dd_pct_realized": 3.8256,
+    "per_bot_annual_return_pct": {
+      "BTC_03377c0b_top1": -57.6096,
+      "BTC_0436fafe_top2": -35.3465,
+      "BTC_eed744b2_top3": -30.4136,
+      "ETH_fcc245db_top1": -20.4196,
+      "ETH_78253679_top2": -20.4705
+    },
+    "per_bot_annual_vol_pct": {
+      "BTC_03377c0b_top1": 2.2055,
+      "BTC_0436fafe_top2": 1.7579,
+      "BTC_eed744b2_top3": 1.1036,
+      "ETH_fcc245db_top1": 1.0957,
+      "ETH_78253679_top2": 0.9856
+    },
+    "per_bot_sharpe_1h_annualized": {
+      "BTC_03377c0b_top1": -26.1208,
+      "BTC_0436fafe_top2": -20.1067,
+      "BTC_eed744b2_top3": -27.5597,
+      "ETH_fcc245db_top1": -18.6355,
+      "ETH_78253679_top2": -20.7687
+    },
+    "per_bot_max_dd_pct_realized": {
+      "BTC_03377c0b_top1": 6.6136,
+      "BTC_0436fafe_top2": 4.1113,
+      "BTC_eed744b2_top3": 3.547,
+      "ETH_fcc245db_top1": 2.3957,
+      "ETH_78253679_top2": 2.4177
+    }
+  },
+  "concentration_vs_distributed": {
+    "single_bot_scenarios": [
+      {
+        "scenario": "100% em BTC_03377c0b_top1",
+        "annual_return_pct": -57.6096,
+        "annual_vol_pct": 2.2055,
+        "sharpe": -26.1208,
+        "max_dd_pct": 6.6136
+      },
+      {
+        "scenario": "100% em BTC_0436fafe_top2",
+        "annual_return_pct": -35.3465,
+        "annual_vol_pct": 1.7579,
+        "sharpe": -20.1067,
+        "max_dd_pct": 4.1113
+      },
+      {
+        "scenario": "100% em BTC_eed744b2_top3",
+        "annual_return_pct": -30.4136,
+        "annual_vol_pct": 1.1036,
+        "sharpe": -27.5597,
+        "max_dd_pct": 3.547
+      },
+      {
+        "scenario": "100% em ETH_fcc245db_top1",
+        "annual_return_pct": -20.4196,
+        "annual_vol_pct": 1.0957,
+        "sharpe": -18.6355,
+        "max_dd_pct": 2.3957
+      },
+      {
+        "scenario": "100% em ETH_78253679_top2",
+        "annual_return_pct": -20.4705,
+        "annual_vol_pct": 0.9856,
+        "sharpe": -20.7687,
+        "max_dd_pct": 2.4177
+      }
+    ],
+    "distributed": {
+      "scenario": "distribu\u00eddo (igual peso 5 bots)",
+      "annual_return_pct": -32.8519,
+      "annual_vol_pct": 0.9032,
+      "sharpe": -36.3723,
+      "max_dd_pct": 3.8256
+    },
+    "single_best": {
+      "scenario": "100% em ETH_fcc245db_top1",
+      "annual_return_pct": -20.4196,
+      "annual_vol_pct": 1.0957,
+      "sharpe": -18.6355,
+      "max_dd_pct": 2.3957
+    },
+    "lift_vs_single_best": {
+      "sharpe_ratio": 1.9518,
+      "dd_reduction_pp": -1.4299
+    }
+  }
+}

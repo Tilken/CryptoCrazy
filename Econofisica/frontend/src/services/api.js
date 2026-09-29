@@ -53,6 +53,18 @@ export const logout = () => {
 
 export const verifyToken = () => api.get('/auth/verify').then(r => r.data);
 
+// UX-02: lightweight backend probe used by the Sidebar HealthIndicator.
+// Returns {status, active_robots, auth_bypass, version} and measures round-trip.
+export const probeBackendHealth = async () => {
+  const t0 = performance.now();
+  try {
+    const res = await api.get('/health', { timeout: 4000 });
+    return { ok: true, latency_ms: performance.now() - t0, ...res.data };
+  } catch (e) {
+    return { ok: false, latency_ms: performance.now() - t0, error: e?.message || 'unknown' };
+  }
+};
+
 // ── Robôs ──────────────────────────────────────────────────────────────────
 
 export const getRobots = () => api.get('/robots/').then(r => r.data);
@@ -69,6 +81,10 @@ export const getRobotTrades = (id, limit = 100) =>
   api.get(`/robots/${id}/trades`, { params: { limit } }).then(r => r.data);
 export const getRobotLogs = (id, limit = 50) =>
   api.get(`/robots/${id}/logs`, { params: { limit } }).then(r => r.data);
+export const getRobotHealth = (id) => api.get(`/robots/${id}/health`).then(r => r.data);
+export const getRobotCircuitBreaker = (id) =>
+  api.get(`/robots/${id}/circuit-breaker`).then(r => r.data);
+export const getRobotSlippageReport = (id) => api.get(`/robots/${id}/slippage-report`).then(r => r.data);
 
 // ── Dados de Mercado ───────────────────────────────────────────────────────
 
@@ -98,7 +114,7 @@ export const dataCentralAPI = {
 // ── Backtest ───────────────────────────────────────────────────────────────
 
 export const runBacktest = (payload) =>
-  api.post('/backtest/run', payload).then(r => r.data);
+  api.post('/backtest/run', payload, { timeout: 600000 }).then(r => r.data);
 
 // ── Evolution Engine ───────────────────────────────────────────────────────
 
@@ -112,10 +128,19 @@ export const evolutionAPI = {
   getHistory: () => api.get('/evolution/history').then(r => r.data),
   getActive: () => api.get('/evolution/active').then(r => r.data),
   // Portfolio
-  startPortfolio: (config) => api.post('/evolution/portfolio/start', config, { timeout: 15000 }).then(r => r.data),
+  startPortfolio: (config) => api.post('/evolution/portfolio/start', config, { timeout: 120000 }).then(r => r.data),
   getPortfolioStatus: (taskId) => api.get(`/evolution/portfolio/${taskId}/status`).then(r => r.data),
   getPortfolioResults: (taskId) => api.get(`/evolution/portfolio/${taskId}/results`).then(r => r.data),
   cancelPortfolio: (taskId) => api.post(`/evolution/portfolio/${taskId}/cancel`).then(r => r.data),
+  // Validation
+  startValidation: (data) => api.post('/evolution/validate/start', data, { timeout: 120000 }).then(r => r.data),
+  getValidationStatus: (taskId) => api.get(`/evolution/validate/${taskId}`).then(r => r.data),
+  startRealityCheck: (data) => api.post('/evolution/reality-check/start', data, { timeout: 120000 }).then(r => r.data),
+  getRealityCheckStatus: (taskId) => api.get(`/evolution/reality-check/${taskId}`).then(r => r.data),
+  // Turbo Portfolio
+  startTurboPortfolio: (params) => api.post('/evolution/turbo/portfolio/start', params, { timeout: 120000 }).then(r => r.data),
+  getTurboPortfolioStatus: (taskId) => api.get(`/evolution/turbo/portfolio/status/${taskId}`).then(r => r.data),
+  cancelTurboPortfolio: (taskId) => api.post(`/evolution/turbo/portfolio/${taskId}/cancel`).then(r => r.data),
 };
 
 // ── Portfolio Custom ──────────────────────────────────────────────────────
@@ -124,10 +149,44 @@ export const portfolioAPI = {
   listAvailableGenomes: () => api.get('/portfolios/available-genomes').then(r => r.data),
   compareMethods: (symbol, nAgents = 5) => api.get('/portfolios/compare-methods', { params: { symbol, n_agents: nAgents } }).then(r => r.data),
   autoArchitect: (data) => api.post('/portfolios/auto-architect', data).then(r => r.data),
+  autoArchitectCompare: (data) => api.post('/portfolios/auto-architect-compare', data).then(r => r.data),
   list: () => api.get('/portfolios/').then(r => r.data),
+  listDetailed: () => api.get('/portfolios/list-detailed').then(r => r.data),
+  rename: (id, name) => api.patch(`/portfolios/${id}/rename`, { name }).then(r => r.data),
   delete: (id) => api.delete(`/portfolios/${id}`).then(r => r.data),
   deleteGenome: (id) => api.delete(`/portfolios/genome/${id}`).then(r => r.data),
   clearAllGenomes: () => api.delete('/portfolios/clear-all').then(r => r.data),
+  // Validation
+  startValidation: (portfolioId, data) => api.post(`/portfolios/${portfolioId}/validate`, data, { timeout: 60000 }).then(r => r.data),
+  getValidationStatus: (taskId) => api.get(`/portfolios/validate/${taskId}`).then(r => r.data),
+  // Correlation
+  getCorrelationMatrix: (portfolioId, days = 90) => api.get(`/portfolios/${portfolioId}/correlation-matrix`, { params: { days } }).then(r => r.data),
+};
+
+// ── Econophysics 2.0 ─────────────────────────────────────────────────────
+
+export const econophysicsAPI = {
+  // LPPLS Bubble
+  lpplsStart: (symbol, windowSize = 120) =>
+    api.post('/econophysics/lppls/start', { symbol, window_size: windowSize }).then(r => r.data),
+  lpplsStatus: (taskId) =>
+    api.get(`/econophysics/lppls/${taskId}/status`).then(r => r.data),
+  lpplsResult: (symbol) =>
+    api.get(`/econophysics/lppls/${symbol}/result`).then(r => r.data),
+
+  // Transfer Entropy
+  teStart: (symbols, lag = 1, days = 90) =>
+    api.post('/econophysics/transfer-entropy/compute', { symbols, lag, days }).then(r => r.data),
+  teStatus: (taskId) =>
+    api.get(`/econophysics/transfer-entropy/${taskId}/status`).then(r => r.data),
+  teResult: (taskId) =>
+    api.get(`/econophysics/transfer-entropy/${taskId}/result`).then(r => r.data),
+
+  // Ising / Fragility
+  isingCompute: (symbol, days = 90) =>
+    api.post('/econophysics/ising/compute', { symbol, days }).then(r => r.data),
+  isingCoupling: (symbols, days = 90) =>
+    api.post('/econophysics/ising/coupling-matrix', { symbols, days }).then(r => r.data),
 };
 
 // ── WebSocket ──────────────────────────────────────────────────────────────
@@ -149,6 +208,15 @@ export const checkBackend = async () => {
   } catch {
     return null;
   }
+};
+
+// ── Alpha Factory ─────────────────────────────────────────────────────────
+
+export const factoryAPI = {
+  start: (config) => api.post('/production/factory/run', config).then(r => r.data),
+  getStatus: (taskId) => api.get(`/production/factory/status/${taskId}`).then(r => r.data),
+  deploy: (taskId, name, startShadow) =>
+    api.post('/production/factory/deploy', { task_id: taskId, portfolio_name: name, start_shadow: startShadow }).then(r => r.data),
 };
 
 export default api;

@@ -1,0 +1,20 @@
+📊 *Status Econofisica* — 2026-05-25 13:01 UTC
+
+🤖 Ativos: *0/5*  ·  💼 Cap inicial: $50,000.00
+💵 Equity: *$50,000.00*  ·  P&L: *$0.00* (+0.00%)
+📉 DD agregado: *0.00%* (limite 20%)
+
+🟢 *ETH\_06378c01\_top2* `ETHUSDT`
+   eq $10,000.00 · P&L $0.00 (+0.00%)
+
+🟢 *ETH\_06378c01\_top1* `ETHUSDT`
+   eq $10,000.00 · P&L $0.00 (+0.00%)
+
+🟢 *BTC\_a0eb350f\_top3* `BTCUSDT`
+   eq $10,000.00 · P&L $0.00 (+0.00%)
+
+🟢 *BTC\_a0eb350f\_top2* `BTCUSDT`
+   eq $10,000.00 · P&L $0.00 (+0.00%)
+
+🟢 *BTC\_a0eb350f\_top1* `BTCUSDT`
+   eq $10,000.00 · P&L $0.00 (+0.00%)

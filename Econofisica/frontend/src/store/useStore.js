@@ -8,7 +8,7 @@
  *   - Estado da Evolution Engine (persiste entre navegações)
  */
 import { create } from 'zustand';
-import { createWebSocket, evolutionAPI } from '../services/api';
+import { createWebSocket, evolutionAPI, factoryAPI } from '../services/api';
 
 const useStore = create((set, get) => ({
   // ── Robôs ────────────────────────────────────────────────────────────────
@@ -25,6 +25,7 @@ const useStore = create((set, get) => ({
   ws: null,
   wsConnected: false,
   recentEvents: [],   // últimos N eventos recebidos
+  _wsReconnectDelay: 1000,  // UI4 fix: exponential backoff
 
   connectWebSocket: () => {
     const existing = get().ws;
@@ -33,7 +34,7 @@ const useStore = create((set, get) => ({
     const ws = createWebSocket();
 
     ws.onopen = () => {
-      set({ ws, wsConnected: true });
+      set({ ws, wsConnected: true, _wsReconnectDelay: 1000 }); // UI4 fix: reset on success
       console.log('[WS] Conectado');
     };
 
@@ -48,8 +49,12 @@ const useStore = create((set, get) => ({
 
     ws.onclose = () => {
       set({ wsConnected: false });
-      console.log('[WS] Desconectado — reconectando em 5s...');
-      setTimeout(() => get().connectWebSocket(), 5000);
+      // UI4 fix: exponential backoff (1s -> 2s -> 4s -> ... -> 30s max)
+      const delay = get()._wsReconnectDelay;
+      const maxDelay = 30000;
+      console.log(`[WS] Desconectado — reconectando em ${delay/1000}s...`);
+      set({ _wsReconnectDelay: Math.min(delay * 2, maxDelay) });
+      setTimeout(() => get().connectWebSocket(), delay);
     };
 
     ws.onerror = (err) => {
@@ -113,10 +118,17 @@ const useStore = create((set, get) => ({
         if (res.status === 'done' || res.status === 'error') {
           clearInterval(get().evoPollInterval);
           set({ evoPollInterval: null });
-          localStorage.removeItem('evo_task_id');
+          // NÃO remove do localStorage — preserva resultados após F5
         }
       } catch (e) {
-        if (e.response?.status >= 500) get().addToast('Erro ao consultar evolucao', 'warning');
+        if (e.response?.status === 404) {
+          // Backend reiniciou e perdeu estado — limpa
+          clearInterval(get().evoPollInterval);
+          set({ evoPollInterval: null, evoTaskId: null, evoStatus: null, evoFitnessHistory: [] });
+          localStorage.removeItem('evo_task_id');
+        } else if (e.response?.status >= 500) {
+          get().addToast('Erro ao consultar evolucao', 'warning');
+        }
       }
     }, 3000);
 
@@ -150,10 +162,17 @@ const useStore = create((set, get) => ({
         if (res.status === 'done' || res.status === 'error') {
           clearInterval(get().portfolioPollInterval);
           set({ portfolioPollInterval: null });
-          localStorage.removeItem('portfolio_task_id');
+          // NÃO remove do localStorage — preserva resultados após F5
         }
       } catch (e) {
-        if (e.response?.status >= 500) get().addToast('Erro ao consultar portfolio', 'warning');
+        if (e.response?.status === 404) {
+          // Backend reiniciou e perdeu estado — limpa
+          clearInterval(get().portfolioPollInterval);
+          set({ portfolioPollInterval: null, portfolioTaskId: null, portfolioStatus: null });
+          localStorage.removeItem('portfolio_task_id');
+        } else if (e.response?.status >= 500) {
+          get().addToast('Erro ao consultar portfolio', 'warning');
+        }
       }
     }, 4000);
 
@@ -165,6 +184,50 @@ const useStore = create((set, get) => ({
     if (interval) clearInterval(interval);
     set({ portfolioPollInterval: null, portfolioTaskId: null, portfolioStatus: null });
     localStorage.removeItem('portfolio_task_id');
+  },
+
+  // ── Alpha Factory ──────────────────────────────────────────────────────
+  factoryTaskId: localStorage.getItem('factory_task_id') || null,
+  factoryStatus: null,
+  factoryLogs: [],
+  factoryPollInterval: null,
+
+  startFactoryPolling: (taskId) => {
+    const existing = get().factoryPollInterval;
+    if (existing) clearInterval(existing);
+
+    localStorage.setItem('factory_task_id', taskId);
+    set({ factoryTaskId: taskId, factoryStatus: null, factoryLogs: [] });
+
+    const poll = setInterval(async () => {
+      try {
+        const data = await factoryAPI.getStatus(taskId);
+        const logs = data.logs && Array.isArray(data.logs)
+          ? data.logs
+          : get().factoryLogs;
+        set({ factoryStatus: data, factoryLogs: logs });
+
+        if (data.status === 'done' || data.status === 'error') {
+          clearInterval(get().factoryPollInterval);
+          set({ factoryPollInterval: null });
+        }
+      } catch (e) {
+        if (e.response?.status === 404) {
+          clearInterval(get().factoryPollInterval);
+          set({ factoryPollInterval: null, factoryTaskId: null, factoryStatus: null, factoryLogs: [] });
+          localStorage.removeItem('factory_task_id');
+        }
+      }
+    }, 3000);
+
+    set({ factoryPollInterval: poll });
+  },
+
+  stopFactoryPolling: () => {
+    const interval = get().factoryPollInterval;
+    if (interval) clearInterval(interval);
+    set({ factoryPollInterval: null, factoryTaskId: null, factoryStatus: null, factoryLogs: [] });
+    localStorage.removeItem('factory_task_id');
   },
 
   // ── Downloads Ativos (Asset Manager / Data Central) ─────────────────────

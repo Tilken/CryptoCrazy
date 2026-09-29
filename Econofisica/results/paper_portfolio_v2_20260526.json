@@ -1,0 +1,40 @@
+{
+  "timestamp_start": "2026-05-26T11:30:00+00:00",
+  "optimizer_json": "portfolio_optimizer_20260526.json",
+  "selected_allocation": "markowitz_max_sharpe",
+  "n_robots_created": 4,
+  "robots": [
+    {
+      "name": "BNB_v2cpcv_67a88aa7_r4",
+      "id": "52c0d72b-8a54-4030-a5c3-69753bbb4f99",
+      "symbol": "BNBUSDT",
+      "mode": "paper",
+      "status": "active",
+      "capital_current": 12500.0
+    },
+    {
+      "name": "ETH_v1rc_fcc245db_r3",
+      "id": "0a6d01ae-04fa-4d0c-9e03-3e60c3f7d9e2",
+      "symbol": "ETHUSDT",
+      "mode": "paper",
+      "status": "active",
+      "capital_current": 12500.0
+    },
+    {
+      "name": "BTC_v1rc_0436fafe_r2",
+      "id": "7c71971a-d584-4538-8aa0-0aa0003e9cb9",
+      "symbol": "BTCUSDT",
+      "mode": "paper",
+      "status": "active",
+      "capital_current": 8725.31
+    },
+    {
+      "name": "BTC_v1rc_03377c0b_r1",
+      "id": "74cec39d-1e61-481a-9270-881f95c817e4",
+      "symbol": "BTCUSDT",
+      "mode": "paper",
+      "status": "active",
+      "capital_current": 11274.69
+    }
+  ]
+}

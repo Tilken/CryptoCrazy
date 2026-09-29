@@ -1,0 +1,11 @@
+Sanity Check — 2026-04-16 22:14:55
+Config: BTCUSDT | 90d | pop=10 | gen=5
+Time: 40m55s
+
+Status: done
+Result: PASS 
+
+Top 3 Genomes:
+  #1: fitness=0.5244 sharpe=7.8147 sortino=14.0240 trades=52 dsr=1.0000
+  #2: fitness=0.5244 sharpe=7.8147 sortino=14.0240 trades=52 dsr=1.0000
+  #3: fitness=0.5244 sharpe=7.8147 sortino=14.0240 trades=52 dsr=1.0000

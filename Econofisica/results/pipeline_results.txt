@@ -1,0 +1,38 @@
+Pipeline Run: 2026-03-05T06:04:20.789885+00:00
+Symbol: BTCUSDT | TF: 1h | Days: 180
+Pop: 30 | Gen: 40
+Total time: 17h06m21s
+Evolution time: 15h15m12s
+Validation time: 1h23m01s
+
+Evolution best fitness: 0.5438
+
+Top 3 genomes:
+  #1 | 94881fa5-af30-41 | fitness=0.5438 | sharpe=8.476 | sortino=36.080 | trades=103 | dsr=1.000
+  #2 | 00a029ae-a52e-47 | fitness=0.5438 | sharpe=8.476 | sortino=36.080 | trades=103 | dsr=1.000
+  #3 | 048bd666-714e-4c | fitness=0.5438 | sharpe=8.476 | sortino=36.080 | trades=103 | dsr=1.000
+
+Validation Pipeline:
+  Initial: 3 | Survivors: 3
+
+  Genome 94881fa5-af30-41:
+    WFM: PASS | stability=3.81 | mean_sortino=18.341 | std=4.808
+    MC:  PASS | p5=11.986 | mean=13.526 | degradation=5.1%
+    SPP: PASS | robustness=1.00 | sensitive=[]
+
+  Genome 00a029ae-a52e-47:
+    WFM: PASS | stability=3.81 | mean_sortino=18.341 | std=4.808
+    MC:  PASS | p5=11.986 | mean=13.526 | degradation=5.1%
+    SPP: PASS | robustness=1.00 | sensitive=[]
+
+  Genome 048bd666-714e-4c:
+    WFM: PASS | stability=3.81 | mean_sortino=18.341 | std=4.808
+    MC:  PASS | p5=11.986 | mean=13.526 | degradation=5.1%
+    SPP: PASS | robustness=1.00 | sensitive=[]
+
+Reality Check:
+  94881fa5-af30-41: PASS | p_value=0.000 | observed_sortino=14.251 | null_mean=-6.533
+  00a029ae-a52e-47: PASS | p_value=0.000 | observed_sortino=14.251 | null_mean=-6.533
+  048bd666-714e-4c: PASS | p_value=0.000 | observed_sortino=14.251 | null_mean=-6.533
+
+FINAL: 3/3 passed ALL 4 tests

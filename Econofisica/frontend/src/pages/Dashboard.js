@@ -1,8 +1,9 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getRobots } from '../services/api';
+import { getRobots, getSymbols, econophysicsAPI } from '../services/api';
 import useStore from '../store/useStore';
 import EquityCurve from '../components/Charts/EquityCurve';
+import RiskBanner from '../components/Dashboard/RiskBanner';
 
 const S = {
   grid: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 24 },
@@ -49,10 +50,37 @@ function MetricCard({ label, value, sub, color }) {
   );
 }
 
+// Ising fragility color: green (stable) -> yellow -> red (fragile)
+function fragilityColor(val) {
+  if (val < 0.3) return '#48bb78';
+  if (val < 0.5) return '#ecc94b';
+  if (val < 0.7) return '#ed8936';
+  return '#f56565';
+}
+
+function FragilityBar({ symbol, fragility, regime }) {
+  const pct = Math.min(fragility * 100, 100);
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+      <span style={{ width: 70, fontSize: 12, fontWeight: 700, color: '#e2e8f0' }}>{symbol.replace('USDT', '')}</span>
+      <div style={{ flex: 1, height: 8, background: '#1a1d27', borderRadius: 4, overflow: 'hidden' }}>
+        <div style={{ width: `${pct}%`, height: '100%', background: fragilityColor(fragility), borderRadius: 4, transition: 'width 0.5s' }} />
+      </div>
+      <span style={{ width: 40, fontSize: 11, fontWeight: 600, color: fragilityColor(fragility), textAlign: 'right' }}>{(fragility * 100).toFixed(0)}%</span>
+      <span style={{
+        fontSize: 9, padding: '2px 6px', borderRadius: 8, fontWeight: 600,
+        background: regime === 'critical' ? 'rgba(245,101,101,0.15)' : regime === 'herding' ? 'rgba(237,137,54,0.15)' : 'rgba(72,187,120,0.15)',
+        color: regime === 'critical' ? '#f56565' : regime === 'herding' ? '#ed8936' : '#48bb78',
+      }}>{regime}</span>
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const robots = useStore((s) => s.robots);
   const setStoreRobots = useStore((s) => s.setRobots);
   const [loading, setLoading] = useState(true);
+  const [fragilities, setFragilities] = useState({});
   const navigate = useNavigate();
 
   const load = useCallback(async () => {
@@ -66,13 +94,36 @@ export default function Dashboard() {
     }
   }, [setStoreRobots]);
 
+  // Load Ising fragilities for pinned symbols
+  const loadFragilities = useCallback(async () => {
+    try {
+      const syms = await getSymbols();
+      const results = {};
+      for (const sym of (syms || []).slice(0, 6)) {
+        try {
+          const res = await econophysicsAPI.isingCompute(sym, 60);
+          const r = res.result || res;
+          results[sym] = {
+            fragility: r.fragility_index || 0,
+            regime: r.regime || 'normal',
+          };
+        } catch { /* skip */ }
+      }
+      setFragilities(results);
+    } catch { /* silent */ }
+  }, []);
+
   useEffect(() => {
     load();
+    loadFragilities();
     const interval = setInterval(load, 10000);
-    return () => clearInterval(interval);
-  }, [load]);
+    const fragilityInterval = setInterval(loadFragilities, 60000); // update every 1 min
+    return () => { clearInterval(interval); clearInterval(fragilityInterval); };
+  }, [load, loadFragilities]);
 
-  const activeRobots = robots.filter((r) => r.status === 'active');
+  // UI2 fix: backend returns 'running' for active robots
+  const ACTIVE_STATUSES = ['active', 'running'];
+  const activeRobots = robots.filter((r) => ACTIVE_STATUSES.includes(r.status));
   const totalPnL = robots.reduce((acc, r) => {
     const stats = r.realtime_stats;
     return acc + (stats?.total_pnl ?? (r.capital_current - r.capital_initial));
@@ -89,6 +140,9 @@ export default function Dashboard() {
 
   return (
     <div>
+      {/* UX-03: aggregated risk banner — shows only when there's something to worry about */}
+      <RiskBanner robots={robots} fragilities={fragilities} />
+
       {/* Métricas globais */}
       <div style={S.grid}>
         <MetricCard label="Capital Total" value={`$${totalCapital.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`} />
@@ -100,6 +154,43 @@ export default function Dashboard() {
         <MetricCard label="Robôs Ativos" value={activeRobots.length} sub={`de ${robots.length} total`} />
         <MetricCard label="Posições Abertas" value={openTrades} sub="em tempo real" />
       </div>
+
+      {/* Ising Fragility Monitor */}
+      {Object.keys(fragilities).length > 0 && (
+        <div style={{ ...S.section, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <div style={{ ...S.card, padding: '16px 20px' }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#718096', marginBottom: 12, textTransform: 'uppercase' }}>
+              Fragilidade Ising (Tempo Real)
+            </div>
+            {Object.entries(fragilities).map(([sym, data]) => (
+              <FragilityBar key={sym} symbol={sym} fragility={data.fragility} regime={data.regime} />
+            ))}
+          </div>
+          <div style={{ ...S.card, padding: '16px 20px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#718096', marginBottom: 8, textTransform: 'uppercase' }}>
+              Regime Dominante
+            </div>
+            {(() => {
+              const vals = Object.values(fragilities);
+              const avgFrag = vals.length ? vals.reduce((a, v) => a + v.fragility, 0) / vals.length : 0;
+              const critCount = vals.filter(v => v.regime === 'critical').length;
+              const dominantRegime = critCount >= 2 ? 'critical' : avgFrag > 0.5 ? 'herding' : 'normal';
+              return (
+                <>
+                  <div style={{ fontSize: 36, fontWeight: 800, color: fragilityColor(avgFrag) }}>
+                    {(avgFrag * 100).toFixed(0)}%
+                  </div>
+                  <div style={{ fontSize: 12, color: '#718096', marginTop: 4 }}>
+                    {dominantRegime === 'critical' ? 'REGIME CRITICO — Proteja posicoes' :
+                     dominantRegime === 'herding' ? 'Efeito manada detectado — Cautela' :
+                     'Mercado estavel — Operacao normal'}
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        </div>
+      )}
 
       {/* Tabela de robôs */}
       <div style={S.section}>

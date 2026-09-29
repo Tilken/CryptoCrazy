@@ -1,0 +1,12 @@
+Quick Control Pipeline (ETH)
+Run: 2026-04-20T21:07:41.777996+00:00
+Config: ETHUSDT 90d pop=10 gen=15
+Wall time: 3h37m27s
+
+Evolution best_fitness: 0.3966
+
+Top #1: 4eaebf69-6b4f-4b | fitness=0.3966 | sharpe=9.296 | trades=55
+Top #2: 84306aa3-4bd4-4d | fitness=0.3966 | sharpe=9.296 | trades=55
+Top #3: b5f0b5fd-236e-47 | fitness=0.3966 | sharpe=9.296 | trades=55
+
+Final: 3/3 passed all 4 tests

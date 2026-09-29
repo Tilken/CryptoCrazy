@@ -1,0 +1,195 @@
+{
+  "config": {
+    "bridge_cost_one_time_usd": 0.1,
+    "withdraw_fee_usd": 1.0,
+    "saques_por_mes": 1,
+    "trades_por_mes_avg_por_bot": 378.0,
+    "notional_per_trade_frac_of_cap": 0.05,
+    "leverage_assumida": 5,
+    "fee_schedule_base": "HL Tier0 + 4% referral (taker 0.0432%, maker 0.0144%)",
+    "fee_ate_hype40": "HL + HYPE staking 40% (taker 0.027%, maker 0.009%)"
+  },
+  "scenarios_by_capital": [
+    {
+      "capital_usd": 100,
+      "scenario": "otimista",
+      "gross_return_pct": 2.0,
+      "fees_mensais_hl_ref4_usd": 8.17,
+      "withdraw_fee_usd": 1.0,
+      "net_pnl_usd": -7.17,
+      "net_return_pct": -7.1734,
+      "fee_drag_pct": 8.1734,
+      "withdraw_drag_pct": 1.0
+    },
+    {
+      "capital_usd": 100,
+      "scenario": "realista",
+      "gross_return_pct": -1.5,
+      "fees_mensais_hl_ref4_usd": 8.17,
+      "withdraw_fee_usd": 1.0,
+      "net_pnl_usd": -10.67,
+      "net_return_pct": -10.6734,
+      "fee_drag_pct": 8.1734,
+      "withdraw_drag_pct": 1.0
+    },
+    {
+      "capital_usd": 100,
+      "scenario": "pessimista",
+      "gross_return_pct": -5.0,
+      "fees_mensais_hl_ref4_usd": 8.17,
+      "withdraw_fee_usd": 1.0,
+      "net_pnl_usd": -14.17,
+      "net_return_pct": -14.1734,
+      "fee_drag_pct": 8.1734,
+      "withdraw_drag_pct": 1.0
+    },
+    {
+      "capital_usd": 1000,
+      "scenario": "otimista",
+      "gross_return_pct": 2.0,
+      "fees_mensais_hl_ref4_usd": 81.73,
+      "withdraw_fee_usd": 1.0,
+      "net_pnl_usd": -62.73,
+      "net_return_pct": -6.2734,
+      "fee_drag_pct": 8.1734,
+      "withdraw_drag_pct": 0.1
+    },
+    {
+      "capital_usd": 1000,
+      "scenario": "realista",
+      "gross_return_pct": -1.5,
+      "fees_mensais_hl_ref4_usd": 81.73,
+      "withdraw_fee_usd": 1.0,
+      "net_pnl_usd": -97.73,
+      "net_return_pct": -9.7734,
+      "fee_drag_pct": 8.1734,
+      "withdraw_drag_pct": 0.1
+    },
+    {
+      "capital_usd": 1000,
+      "scenario": "pessimista",
+      "gross_return_pct": -5.0,
+      "fees_mensais_hl_ref4_usd": 81.73,
+      "withdraw_fee_usd": 1.0,
+      "net_pnl_usd": -132.73,
+      "net_return_pct": -13.2734,
+      "fee_drag_pct": 8.1734,
+      "withdraw_drag_pct": 0.1
+    },
+    {
+      "capital_usd": 10000,
+      "scenario": "otimista",
+      "gross_return_pct": 2.0,
+      "fees_mensais_hl_ref4_usd": 817.34,
+      "withdraw_fee_usd": 1.0,
+      "net_pnl_usd": -618.34,
+      "net_return_pct": -6.1834,
+      "fee_drag_pct": 8.1734,
+      "withdraw_drag_pct": 0.01
+    },
+    {
+      "capital_usd": 10000,
+      "scenario": "realista",
+      "gross_return_pct": -1.5,
+      "fees_mensais_hl_ref4_usd": 817.34,
+      "withdraw_fee_usd": 1.0,
+      "net_pnl_usd": -968.34,
+      "net_return_pct": -9.6834,
+      "fee_drag_pct": 8.1734,
+      "withdraw_drag_pct": 0.01
+    },
+    {
+      "capital_usd": 10000,
+      "scenario": "pessimista",
+      "gross_return_pct": -5.0,
+      "fees_mensais_hl_ref4_usd": 817.34,
+      "withdraw_fee_usd": 1.0,
+      "net_pnl_usd": -1318.34,
+      "net_return_pct": -13.1834,
+      "fee_drag_pct": 8.1734,
+      "withdraw_drag_pct": 0.01
+    },
+    {
+      "capital_usd": 50000,
+      "scenario": "otimista",
+      "gross_return_pct": 2.0,
+      "fees_mensais_hl_ref4_usd": 4086.72,
+      "withdraw_fee_usd": 1.0,
+      "net_pnl_usd": -3087.72,
+      "net_return_pct": -6.1754,
+      "fee_drag_pct": 8.1734,
+      "withdraw_drag_pct": 0.002
+    },
+    {
+      "capital_usd": 50000,
+      "scenario": "realista",
+      "gross_return_pct": -1.5,
+      "fees_mensais_hl_ref4_usd": 4086.72,
+      "withdraw_fee_usd": 1.0,
+      "net_pnl_usd": -4837.72,
+      "net_return_pct": -9.6754,
+      "fee_drag_pct": 8.1734,
+      "withdraw_drag_pct": 0.002
+    },
+    {
+      "capital_usd": 50000,
+      "scenario": "pessimista",
+      "gross_return_pct": -5.0,
+      "fees_mensais_hl_ref4_usd": 4086.72,
+      "withdraw_fee_usd": 1.0,
+      "net_pnl_usd": -6587.72,
+      "net_return_pct": -13.1754,
+      "fee_drag_pct": 8.1734,
+      "withdraw_drag_pct": 0.002
+    }
+  ],
+  "fee_drag_analysis_constant": {
+    "otimista_5%": {
+      "variable_fee_ratio_constant": 408.67,
+      "min_cap_for_withdraw_drag_ok": 1000.0
+    },
+    "otimista_10%": {
+      "variable_fee_ratio_constant": 408.67,
+      "min_cap_for_withdraw_drag_ok": 500.0
+    },
+    "otimista_20%": {
+      "variable_fee_ratio_constant": 408.67,
+      "min_cap_for_withdraw_drag_ok": 250.0
+    },
+    "realista_5%": {
+      "variable_fee_ratio_constant": 544.9,
+      "min_cap_for_withdraw_drag_ok": 1333.33
+    },
+    "realista_10%": {
+      "variable_fee_ratio_constant": 544.9,
+      "min_cap_for_withdraw_drag_ok": 666.67
+    },
+    "realista_20%": {
+      "variable_fee_ratio_constant": 544.9,
+      "min_cap_for_withdraw_drag_ok": 333.33
+    },
+    "pessimista_5%": {
+      "variable_fee_ratio_constant": 163.47,
+      "min_cap_for_withdraw_drag_ok": 400.0
+    },
+    "pessimista_10%": {
+      "variable_fee_ratio_constant": 163.47,
+      "min_cap_for_withdraw_drag_ok": 200.0
+    },
+    "pessimista_20%": {
+      "variable_fee_ratio_constant": 163.47,
+      "min_cap_for_withdraw_drag_ok": 100.0
+    }
+  },
+  "comparativo_bybit_vs_hl_50k_5bots": {
+    "bybit_fees_monthly_50k_usd": 1040.6,
+    "hl_t0_fees_monthly_50k_usd": 851.4,
+    "hl_t0_savings_pct": 18.18,
+    "hl_ref4_fees_monthly_50k_usd": 817.34,
+    "hl_ref4_savings_pct": 21.45,
+    "hl_hype40_fees_monthly_50k_usd": 510.84,
+    "hl_hype40_savings_pct": 50.91,
+    "monthly_savings_usd_hl_ref4": 223.26,
+    "monthly_savings_usd_hl_hype40": 529.76
+  }
+}

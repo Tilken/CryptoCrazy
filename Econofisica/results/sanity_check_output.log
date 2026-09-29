@@ -1,0 +1,41 @@
+======================================================================
+  SANITY CHECK — POST CRIT+SEC FIXES
+  BTCUSDT | 90d | pop=10 | gen=5
+======================================================================
+21:33:59 | INFO    | sanity_check | Loading data from cache (cache-first)...
+21:34:01 | INFO    | sanity_check | Data loaded: 25920 candles (~90.0 days)
+21:34:01 | INFO    | sanity_check | Starting quick evolution (no walk-forward for speed)...
+21:34:01 | INFO    | backend.evolution.engine | [Evo 0b25564b] Iniciando MTF (15m+4h): BTCUSDT pop=10 gen=5 candles_base=25920
+  0%|          | 0/43 [00:00<?, ?it/s]  2%|2         | 1/43 [00:09<06:51,  9.79s/it]  5%|4         | 2/43 [00:10<02:57,  4.33s/it]  7%|6         | 3/43 [00:10<01:40,  2.52s/it]  9%|9         | 4/43 [00:11<01:11,  1.84s/it] 12%|#1        | 5/43 [00:12<01:04,  1.70s/it] 14%|#3        | 6/43 [00:13<00:53,  1.46s/it] 16%|#6        | 7/43 [00:14<00:42,  1.18s/it] 19%|#8        | 8/43 [00:14<00:33,  1.04it/s] 21%|##        | 9/43 [00:15<00:25,  1.32it/s] 23%|##3       | 10/43 [00:15<00:18,  1.76it/s] 26%|##5       | 11/43 [00:15<00:14,  2.14it/s] 28%|##7       | 12/43 [00:15<00:12,  2.57it/s] 30%|###       | 13/43 [00:16<00:09,  3.09it/s] 33%|###2      | 14/43 [00:16<00:07,  3.64it/s] 35%|###4      | 15/43 [00:16<00:07,  3.93it/s] 37%|###7      | 16/43 [00:16<00:08,  3.10it/s] 40%|###9      | 17/43 [00:18<00:17,  1.48it/s] 42%|####1     | 18/43 [00:19<00:19,  1.26it/s] 44%|####4     | 19/43 [00:20<00:20,  1.19it/s] 47%|####6     | 20/43 [00:20<00:17,  1.33it/s] 49%|####8     | 21/43 [00:21<00:14,  1.53it/s] 51%|#####1    | 22/43 [00:22<00:16,  1.30it/s] 53%|#####3    | 23/43 [00:23<00:14,  1.35it/s] 56%|#####5    | 24/43 [00:23<00:13,  1.43it/s] 58%|#####8    | 25/43 [00:24<00:14,  1.21it/s] 60%|######    | 26/43 [00:25<00:12,  1.36it/s] 63%|######2   | 27/43 [00:25<00:10,  1.50it/s] 65%|######5   | 28/43 [00:26<00:08,  1.72it/s] 67%|######7   | 29/43 [00:26<00:06,  2.15it/s] 70%|######9   | 30/43 [00:26<00:04,  2.66it/s] 72%|#######2  | 31/43 [00:27<00:05,  2.20it/s] 74%|#######4  | 32/43 [00:27<00:04,  2.64it/s] 77%|#######6  | 33/43 [00:28<00:04,  2.28it/s] 79%|#######9  | 34/43 [00:28<00:03,  2.49it/s] 81%|########1 | 35/43 [00:29<00:04,  1.88it/s] 84%|########3 | 36/43 [00:29<00:04,  1.70it/s] 86%|########6 | 37/43 [00:30<00:03,  1.71it/s] 88%|########8 | 38/43 [00:31<00:04,  1.25it/s] 91%|######### | 39/43 [00:32<00:03,  1.30it/s] 93%|#########3| 40/43 [00:32<00:02,  1.48it/s] 95%|#########5| 41/43 [00:33<00:01,  1.27it/s] 98%|#########7| 42/43 [00:35<00:00,  1.06it/s]100%|##########| 43/43 [00:36<00:00,  1.14it/s]100%|##########| 43/43 [00:36<00:00,  1.19it/s]
+21:34:41 | INFO    | backend.core.physics.crash_detector | LPPLS analysis done for BTCUSDT: regime=normal, confidence=0.00, elapsed=39.9s
+21:34:41 | INFO    | backend.evolution.engine | [Evo 0b25564b] LPPLS pre-filter: regime=normal conf=0.00
+21:34:41 | INFO    | sanity_check |   Gen 0/5 | Best: -999.0000 | Avg: 0.0000 | Elapsed: 0m41s
+21:34:41 | INFO    | backend.evolution.engine | [Evo 0b25564b] No OI data available — micro OI will be 0.0
+21:34:44 | INFO    | backend.evolution.engine | [0b25564b] Pre-computed 432 physics blocks (8641 bars)
+21:34:44 | INFO    | backend.evolution.engine | [0b25564b] DE parallel: workers=12 (updating=deferred, cpu_count=12)
+21:47:22 | INFO    | backend.evolution.engine | [Evo 0b25564b] Gen 1/5 fitness=0.4585 sharpe=8.284 trades=31 (L:11/S:20) archive=15
+21:47:23 | INFO    | sanity_check |   Gen 1/5 | Best: 0.4585 | Avg: 0.4585 | Elapsed: 13m23s
+21:53:41 | INFO    | backend.evolution.engine | [Evo 0b25564b] Gen 2/5 fitness=0.5244 sharpe=7.815 trades=52 (L:23/S:29) archive=27
+21:53:48 | INFO    | sanity_check |   Gen 2/5 | Best: 0.5244 | Avg: 0.4914 | Elapsed: 19m48s
+21:59:58 | INFO    | backend.evolution.engine | [Evo 0b25564b] Gen 3/5 fitness=0.5244 sharpe=7.815 trades=52 (L:23/S:29) archive=43
+22:00:05 | INFO    | sanity_check |   Gen 3/5 | Best: 0.5244 | Avg: 0.5024 | Elapsed: 26m05s
+22:06:37 | INFO    | backend.evolution.engine | [Evo 0b25564b] Gen 4/5 fitness=0.5244 sharpe=7.815 trades=52 (L:23/S:29) archive=50
+22:06:38 | INFO    | sanity_check |   Gen 4/5 | Best: 0.5244 | Avg: 0.5079 | Elapsed: 32m38s
+22:14:51 | INFO    | backend.evolution.engine | [Evo 0b25564b] Gen 5/5 fitness=0.5244 sharpe=7.815 trades=52 (L:23/S:29) archive=50
+22:14:51 | INFO    | backend.evolution.engine | [Evo 0b25564b] Concluido! Melhor fitness=0.5244
+22:14:55 | INFO    | sanity_check |   Gen 5/5 | Best: 0.5244 | Avg: 0.5112 | Elapsed: 40m55s
+
+======================================================================
+  RESULT — 40m55s
+======================================================================
+
+  Best fitness: 0.5244
+  Best Sharpe: 7.8147
+  Best Sortino: 14.0240
+  Best trades: 52
+
+  #1: fitness=0.5244 | sharpe=7.8147 | trades=52 | dsr=1.000
+  #2: fitness=0.5244 | sharpe=7.8147 | trades=52 | dsr=1.000
+  #3: fitness=0.5244 | sharpe=7.8147 | trades=52 | dsr=1.000
+
+  [PASS] Evolution pipeline is functional

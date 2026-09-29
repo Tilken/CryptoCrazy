@@ -109,13 +109,14 @@ export default function Backtest() {
     try {
       const res = await runBacktest({
         ...form,
-        symbol: mode === 'single' ? form.symbol : (portfolios.find(p => p.id === form.portfolio_id)?.symbols?.[0] || 'BTCUSDT'),
+        // UI5 fix: portfolio mode uses genome symbols from DB (backend resolves via portfolio_id)
+        symbol: form.symbol || 'BTCUSDT',
         portfolio_id: mode === 'portfolio' ? form.portfolio_id : null
       });
       setResult(res);
 
-      // Busca candles para o gráfico (do primeiro ativo do portfólio ou do símbolo único)
-      const sym = mode === 'single' ? form.symbol : (portfolios.find(p => p.id === form.portfolio_id)?.symbols?.[0] || 'BTCUSDT');
+      // Busca candles para o gráfico
+      const sym = form.symbol || 'BTCUSDT';
       
       // Limite dinâmico: 288 candles por dia (5m) ou 24 (1h)
       const limit = Math.min(2000, Math.max(300, form.days * 24));

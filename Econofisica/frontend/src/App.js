@@ -11,6 +11,8 @@ import Evolution from './pages/Evolution';
 import AssetManager from './pages/AssetManager';
 import StrategyLibrary from './pages/StrategyLibrary';
 import Portfolio from './pages/Portfolio';
+import Econophysics from './pages/Econophysics';
+import AlphaFactory from './pages/AlphaFactory';
 import Login from './pages/Login';
 import ToastContainer from './components/Toast/Toast';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -43,6 +45,10 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(!!localStorage.getItem('econofisica_token'));
   const [isVerifying, setIsVerifying] = useState(true);
   const connectWebSocket = useStore((s) => s.connectWebSocket);
+  const startFactoryPolling = useStore((s) => s.startFactoryPolling);
+  const factoryTaskId = useStore((s) => s.factoryTaskId);
+  const startEvoPolling = useStore((s) => s.startEvoPolling);
+  const startPortfolioPolling = useStore((s) => s.startPortfolioPolling);
 
   useEffect(() => {
     const checkAuth = async () => {
@@ -52,6 +58,13 @@ export default function App() {
           await verifyToken();
           setIsAuthenticated(true);
           connectWebSocket();
+          // Resume any background task polling from localStorage
+          const savedFactory = localStorage.getItem('factory_task_id');
+          if (savedFactory) startFactoryPolling(savedFactory);
+          const savedEvo = localStorage.getItem('evo_task_id');
+          if (savedEvo) startEvoPolling(savedEvo);
+          const savedPortfolio = localStorage.getItem('portfolio_task_id');
+          if (savedPortfolio) startPortfolioPolling(savedPortfolio);
         } catch (e) {
           localStorage.removeItem('econofisica_token');
           setIsAuthenticated(false);
@@ -60,7 +73,7 @@ export default function App() {
       setIsVerifying(false);
     };
     checkAuth();
-  }, [connectWebSocket]);
+  }, [connectWebSocket]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (isVerifying) {
     return (
@@ -91,6 +104,8 @@ export default function App() {
                 <Route path="/evolution" element={<Evolution />} />
                 <Route path="/library" element={<StrategyLibrary />} />
                 <Route path="/portfolio" element={<Portfolio />} />
+                <Route path="/econophysics" element={<Econophysics />} />
+                <Route path="/alpha-factory" element={<AlphaFactory />} />
                 <Route path="/assets" element={<AssetManager />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="*" element={<Navigate to="/dashboard" replace />} />
