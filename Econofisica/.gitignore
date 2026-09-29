@@ -41,3 +41,6 @@ dist/
 *.db.bak_*
 *.db.backup-*
 backups/*.db*
+
+# Ad-hoc test output
+quick_test_results.txt
