@@ -6,6 +6,45 @@
 
 ---
 
+## SNAPSHOT 2026-05-20 (Manhã) — FASE 1 BUGS B1-B3 CORRIGIDOS + RE-EVOLUÇÃO LANÇADA
+
+> Felipe acordou e instruiu: "vamos corrigir os bugs e depois rode uma nova evolução para as 6 moedas".
+> **3 commits aplicados; suite 275/0/2/1; re-evolução BTC→ETH→SOL→BNB→XRP→ADA em curso.**
+
+### Bugs corrigidos hoje
+
+| Bug | Commit | Mudança principal |
+|---|---|---|
+| **B1** (timeout MC) | `c66db44` | `_PHASE_TIMEOUT_SECONDS` em robustness.py: wfm 1800→3600s, mc 1800→**5400s**, spp 1800→3600s. Override por env `ECONO_TIMEOUT_*`. MC observado ~32min, anterior 1800s causava DONE prematuro. |
+| **B2** (display -999) | `60138b6` | EvoStatus.best_fitness inicia `None` (não -999.0). Monitor humano não confunde "Gen 0 avaliando pop inicial (~75min)" com "travou". Fix exato do que matou `85cd7055` em 18min no May-16. |
+| **B3** (re-save JSON) | `60138b6` | run_multi_coin.py: marker `save_stage=pre/post_validation`. Re-save explícito após `val_task.done()` com phase/status/error finais. Mantém save inicial pré-validação. |
+| **B4** (Hurst sempre mixed) | docs only | `docs/B4_INVESTIGATION_20260520.md`. Análise empírica mostrou que tanto `_hurst_quick` (proxy 0.5) quanto `BaseStrategy.hurst_exponent` (R/S real 0.95) são quebrados. Fix completo requer decisão de metodologia — re-evolução prossegue normalmente, warning é inofensivo. |
+
+### Tests
+- Antes: 268 passed, 2 skipped, 1 xfailed
+- Após: **275 passed**, 2 skipped, 1 xfailed (7 novos em `test_fixes_b1_b2_b3.py`)
+- Zero regressão.
+
+### Re-evolução em curso (lançada 2026-05-20 11:02)
+
+Wrapper: `bash scripts/pipelines/run_multi_coin_sequence.sh`
+Sequence: **BTC → ETH → SOL → BNB → XRP → ADA**
+Per-coin: 365d data, pop=40, gen=15, MTF (15m/1h/4h), 5 WF windows mean aggregation.
+Logs: `logs/multi_coin_{SYM}_20260520_*.log`
+ETA total: ~72h sequencial (cada moeda ~12h).
+
+**BTC**: `a0eb350f` iniciado 11:02:05.
+
+(Demais task IDs serão preenchidos conforme a sequência progride. Monitor armado pra capturar gen-complete, DONE, erros.)
+
+### Pendências para Felipe
+
+1. **B4 ainda aberto** — quando re-evolução completar, decidir entre: (A) deixar como está, (B) trocar só `_hurst_quick` por R/S real, (C) refatorar Hurst inteiro
+2. **Paper trading** — só DEPOIS da re-evolução completar + critérios validados (WFM stab>1.5, MC degr<30%, SPP>60%, RC p<0.05). Felipe decide quando ver os resultados.
+3. **Pin permanente da branch** — commits estão no main (não em feature branch). Verificar se isso é OK no fluxo do Felipe.
+
+---
+
 ## SNAPSHOT 2026-05-20 — TURNO NOTURNO CLAUDE (sem ação irreversível)
 
 > Felipe foi dormir pedindo: checar re-evolução → validar BTC → paper trading BTC → outras moedas.

@@ -20,7 +20,7 @@
 
 | # | Moeda | task_id | Início | Fim | Best fit | Sharpe | Sortino | Max DD | Trades | WFM | MC | SPP | Decisão |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | BTCUSDT | `a0eb350f` | 20/05 11:02 | 21/05 03:49 | 0.5024 | 8.77 | 24.61 | n/a | 180 | 3/3 ✓ | 3/3 ✓ | 1/3 ⚠️ | **DONE (parcial)**: SPP timeout 3600s, bump aplicado p/ ETH+ |
+| 1 | BTCUSDT | `a0eb350f` | 20/05 11:02 | 21/05 03:49 | 0.5024 | 8.77 | 24.61 | n/a | 180 | 3/3 ✓ | 3/3 ✓ | **3/3 ✓** (2 órfãos log only: 03377c0b=0.98, 0436fafe=0.98) | **DONE+**: SPP timeout 3600s, mas TODOS 3 passaram em background (visível no log apenas). Bump 7200s p/ ETH+ |
 | 2 | ETHUSDT | — | — | — | — | — | — | — | — | — | — | — | aguardando |
 | 3 | SOLUSDT | — | — | — | — | — | — | — | — | — | — | — | aguardando |
 | 4 | BNBUSDT | — | — | — | — | — | — | — | — | — | — | — | aguardando |
@@ -68,3 +68,5 @@
 | 03:46:48 | SPP[eed744b2] | — | — | — | SPP PASS | robustness=**0.91** (1/37 sensitive). **PRIMEIRA SPP COMPLETA** — confirma B1 fix funcionando. |
 | 03:49:32 | SPP timeout | — | — | — | ERROR | **SPP timeout 3600s**: 1/3 genomas completos. Observado 57min/genoma (3 paralelos ≈ 60min wall, bateu no limite). **Bumpei SPP default 3600→7200s** para ETH+; commit pendente. |
 | 03:49:34 | JSON save | — | — | — | post_validation | **B3 fix funcionou**: JSON re-salvo com phase=spp status=error. BTC DONE 16h47m total. |
+| 04:06:46 | SPP[03377c0b] | — | — | — | SPP PASS (órfão) | robustness=**0.98** (0/37 sensitive — perfeito). Completou **após** timeout; thread background terminou, mas NÃO foi salvo no JSON (wrapper já passou). Visível só no log. |
+| 04:11:35 | SPP[0436fafe] | — | — | — | SPP PASS (órfão) | robustness=**0.98** (1/37 sensitive). Mesma situação — só log. **REAL: 3/3 SPP PASS, todos os 3 BTC genomas robustos.** |
