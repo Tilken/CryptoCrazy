@@ -1,0 +1,51 @@
+active_train_end_utc: '2026-09-30T23:59:59Z'
+windows:
+- id: legacy_econofisica_2026_q2q3
+  start_utc: '2026-04-01T00:00:00Z'
+  end_utc: '2026-09-29T23:59:59Z'
+  status: burned
+  burned_at_utc: '2026-09-29T16:10:38Z'
+  reason: Lido em Econofisica v3 (run_v3_holdout) e Semana 2 (run_week2_search + run_cross_sectional).
+    Registrado para transparência histórica; proibido como holdout virgem.
+  hashes: {}
+- id: quant_core_phase1_virgin_v1
+  start_utc: '2026-10-01T00:00:00Z'
+  end_utc: '2026-12-07T00:00:00Z'
+  status: burned
+  burned_at_utc: '2026-12-07T01:52:40Z'
+  reason: 'Holdout virgem pós-set/2026 reservado para a primeira avaliação final do
+    quant_core Fase 1. | BURNED: Single-shot Phase 1 final holdout evaluation completed
+    (2026-10-01 -> 2026-12-07). Approved Carry ret=+0.37% SR=+6.52; Shadow XS ret=-6.54%
+    SR=-2.56.'
+  hashes:
+    binance:ADA:perp:1d: 8740e8edf54af7a465153e83bc8511510126fb065705f452540b1466ba2cb660
+    binance:ADA:funding: ba865479f53d02c1265c86479a0d6d35c4ef5f2b8748297acd17b0a086adfa48
+    binance:AVAX:perp:1d: 62b75cf0b24a1bcb69302c77c000043ae21afe2a7360c24b3de310154c6b1acc
+    binance:AVAX:funding: f58ecb8f9d4be4eaf7bf2e4e032d8e41ee23462dbf44dda4ab2b7b32ed5d26d3
+    binance:BNB:perp:1d: f7823b89bbf7c0b79b5a73d75366debf584df8cd8a78226e60c788b00e774ec9
+    binance:BNB:funding: bedca8e4f06ed8a4dc84617663b0ae1a2be0836d310bf545305bcb9faff36840
+    binance:BTC:perp:1d: 60ad4a431d92b38b9eb987672fd096268007b121c8f658588c0df4bc60c4b4fd
+    binance:BTC:funding: 7dafc51f2eba7a5fc22c56591dabd8bee322d60bf546a0d107d7581ada3ced3e
+    binance:DOGE:perp:1d: e92f503e0710c4c856f39291a02827cd54718a4464bdc0027718e82167bc8468
+    binance:DOGE:funding: c519316ca2dd34eb2eee6fc5813501a4ab985d75f8cb6595af674f029ea375e5
+    binance:DOT:perp:1d: a9e36db7c6ce38cb38f5335e6f88402de374d56f58ac9eeb1663a81765458421
+    binance:DOT:funding: bc01d09b1d6a1d820406b912620bd071231332721099339f0c94a1e4c6d31360
+    binance:ETH:perp:1d: 9ee43f39252327ad8787ad074bea0c09a03ad2d8f7de1abbd0ffc56325485e51
+    binance:ETH:funding: 64e7317784e133bb0539b7ecb5942dd609bd37029eb796a0b6168895cb06363f
+    binance:LINK:perp:1d: d256cb8c011634ee26761f80de1b874e52d173114dcb9b025291df32ce6ce8bb
+    binance:LINK:funding: f8991de313f4bf99a4ab414ef5645d33a78c312b9e6960f445d2104b60ae4b6c
+    binance:LTC:perp:1d: 6d5f2f757edd3a3ae65c5a13cb277666f903e85efbe1dc308896e7f0009a19cd
+    binance:LTC:funding: cb203abb8f9f83c80eadbf023e5d60e232cefdadd12e5c0f4ec455605df1d37c
+    binance:NEAR:perp:1d: 6570e9e9415b7064fea64b9e4e306a55c9e6379b2fecef01280df77badd018c4
+    binance:NEAR:funding: 730b2d66ad51769173f2823af6f59904a488fb512e08b9f6c3df0d66641a322a
+    binance:SOL:perp:1d: f539eb238c8d5e9c36c959115893812aba2ddf13caa391c9de512583e6d0e471
+    binance:SOL:funding: f310527c8effddbefc467c302f78eb5c7b8c4130a482effe55aa856f3cf3ee5a
+    binance:XRP:perp:1d: 8ccf7d62a9c57a97edfeace29991c361375792c710a3336175752dcb9aea972d
+    binance:XRP:funding: de0ecfb374e97a302b57c99d913a310d6fd3b4b124b06b6f382f588b39ea359e
+- id: quant_core_phase1_virgin_v2
+  start_utc: '2026-12-08T00:00:00Z'
+  end_utc: null
+  status: locked
+  burned_at_utc: null
+  reason: Janela virgem futura (forward-only) reservada após o consumo de quant_core_phase1_virgin_v1.
+  hashes: {}

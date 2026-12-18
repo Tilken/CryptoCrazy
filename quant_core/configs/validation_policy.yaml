@@ -1,0 +1,42 @@
+# Política Anti-Overfitting — Thresholds fixos antes da pesquisa (Marco 2)
+# Alterar thresholds após ver resultados invalida o experimento.
+
+policy_version: "1.0.0"
+
+causality:
+  require_truncation_invariance: true
+  max_free_parameters: 6
+
+costs:
+  use_historical_funding: true
+  stress_multipliers: [1.0, 1.5, 2.0]
+  require_positive_at_stress: 1.5
+
+statistical_filters:
+  min_trades_total: 40
+  min_trades_per_free_param: 10
+  min_trades_per_oos_window: 8
+  max_drawdown_pct: 25.0
+  min_oos_sharpe: 0.50
+
+walk_forward:
+  n_windows: 5
+  train_ratio: 0.65
+  min_positive_windows_ratio: 0.60
+  purge_bars: 12
+  embargo_bars: 6
+
+parameter_stability:
+  perturbation_pct: 0.15
+  max_sharpe_degradation_ratio: 0.40  # vizinhança ±15% deve reter >= 60% do Sharpe
+
+anti_snooping:
+  min_dsr: 0.95
+  max_pbo: 0.30
+  bootstrap_p_value_max: 0.05
+  require_positive_observed_metric: true
+
+regimes:
+  # Classificação causal: bull / bear / sideways
+  require_non_catastrophic_regime_dd_pct: 20.0
+  min_profitable_regimes: 2  # exceto se hipótese declarar regime específico

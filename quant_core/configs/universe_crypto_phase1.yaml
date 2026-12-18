@@ -1,0 +1,68 @@
+# Universo Fase 1 — Cripto (Spot + Perpétuos USDT)
+# Timeframes operacionais: 1h, 4h, 1d (descartado ruído sub-horário)
+
+phase: "phase1_crypto"
+quote_currency: "USDT"
+
+exchanges:
+  primary: "binance"
+  secondary: "bybit"
+  reconciliation_max_close_diff_pct: 1.0  # alerta se divergência Binance vs Bybit > 1%
+
+timeframes:
+  - "1h"
+  - "4h"
+  - "1d"
+
+default_history_days: 1095  # ~3 anos de histórico (cobre múltiplos regimes)
+
+# 35 pares líquidos verificados com perpétuos USDT-M + spot + funding histórico na Binance
+symbols:
+  - "BTC"
+  - "ETH"
+  - "SOL"
+  - "BNB"
+  - "XRP"
+  - "ADA"
+  - "DOGE"
+  - "AVAX"
+  - "LINK"
+  - "DOT"
+  - "SUI"
+  - "NEAR"
+  - "ARB"
+  - "OP"
+  - "LTC"
+  - "TRX"
+  - "BCH"
+  - "ETC"
+  - "UNI"
+  - "AAVE"
+  - "FIL"
+  - "XLM"
+  - "ALGO"
+  - "CRV"
+  - "ZEC"
+  - "HBAR"
+  - "ICP"
+  - "INJ"
+  - "FET"
+  - "APT"
+  - "TIA"
+  - "WLD"
+  - "APE"
+  - "QNT"
+  - "CKB"
+
+# Custos default conservadores (VIP0 / retail sem descontos)
+costs:
+  perp:
+    maker_fee: 0.0002      # 2 bps
+    taker_fee: 0.00055     # 5.5 bps (Bybit VIP0 / Binance 5 bps -> conservador)
+    base_slippage: 0.0003  # 3 bps base
+    vol_slippage_mult: 0.10 # penalidade adicional proporcional à vol/ATR
+  spot:
+    maker_fee: 0.0010      # 10 bps
+    taker_fee: 0.0010      # 10 bps
+    base_slippage: 0.0003
+    vol_slippage_mult: 0.10

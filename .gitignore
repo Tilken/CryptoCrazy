@@ -1,13 +1,21 @@
-# CryptoCrazy repo tracks Felipool, CryptoQuant, and Econofisica. Ignore everything else:
+# CryptoCrazy repo tracks quant_core, Econofisica, CryptoQuant, and Felipool. Ignore everything else:
 Felipool - Copy/
 BaseTracker/
 Defi/
+Polymarket/
+Principal/
 PumpFun/
 PumpFun - Copy/
+Ragnarok/
+SpreadTrading/
+StableVault/
+StableVault.zip
 WhaleTracker/
 /Old/
 /backup/
 /data/
+quant_core/data/
+CryptoQuant/startup_log.txt
 Deletados/
 Felipool/backend/data/
 /logs/
